@@ -11,8 +11,8 @@
  * a second read confirms the same route still needs replacement.
  *
  * Reattach the native stream or recreate the missing surface. RSI reports
- * configuration, not encoder activity. Verify the native route and ownership
- * of the journaled UDP port; neither proves that frames are flowing.
+ * configuration, not encoder activity. Verify stable MS-S socket ownership
+ * across route readback; neither proves that frames are flowing.
  */
 
 #ifndef _POSIX_C_SOURCE
@@ -238,15 +238,13 @@ struct inode_list {
     size_t cap;
 };
 
-struct port_list {
-    int *v;
-    size_t n;
-    size_t cap;
+struct native_socket {
+    struct native_owner owner;
+    unsigned long long inode;
 };
 
 static void pid_list_free(struct pid_list *l) { free(l->v); l->v = NULL; l->n = l->cap = 0; }
 static void inode_list_free(struct inode_list *l) { free(l->v); l->v = NULL; l->n = l->cap = 0; }
-static void port_list_free(struct port_list *l) { free(l->v); l->v = NULL; l->n = l->cap = 0; }
 
 static int pid_list_add(struct pid_list *l, long pid)
 {
@@ -290,24 +288,6 @@ static int inode_list_has(const struct inode_list *l, unsigned long long ino)
         if (l->v[i] == ino)
             return 1;
     }
-    return 0;
-}
-
-static int port_list_add(struct port_list *l, int port)
-{
-    for (size_t i = 0; i < l->n; i++) {
-        if (l->v[i] == port)
-            return 0;
-    }
-    if (l->n == l->cap) {
-        size_t cap = l->cap ? l->cap * 2 : 8;
-        int *v = realloc(l->v, cap * sizeof(*v));
-        if (!v)
-            return -1;
-        l->v = v;
-        l->cap = cap;
-    }
-    l->v[l->n++] = port;
     return 0;
 }
 
@@ -384,7 +364,7 @@ static int cmdline_matches(const char *proc, long pid, const char *name)
             memcpy(basebuf, argv0, argv0_len);
             basebuf[argv0_len] = '\0';
             if (strcmp(base_name(basebuf), name) == 0)
-                match = 1;
+                match = 2; /* exact argv[0] outranks wrappers and diagnostic arguments */
         }
         if (!match && argv0_len < len) {
             size_t i = argv0_len + 1;
@@ -407,6 +387,7 @@ static int find_ms_pids(const char *proc, struct pid_list *out)
     DIR *d = opendir(proc);
     if (!d)
         return -1;
+    int best = 0;
     struct dirent *de;
     while ((de = readdir(d)) != NULL) {
         if (!all_digits(de->d_name))
@@ -416,8 +397,14 @@ static int find_ms_pids(const char *proc, struct pid_list *out)
         long pid = strtol(de->d_name, &end, 10);
         if (errno != 0 || !end || *end != '\0' || pid <= 0)
             continue;
-        if (cmdline_matches(proc, pid, MSS_NAME))
-            (void)pid_list_add(out, pid);
+        int match = cmdline_matches(proc, pid, MSS_NAME);
+        if (!match || match < best) continue;
+        if (match > best) out->n = 0;
+        best = match;
+        if (pid_list_add(out, pid)) {
+            closedir(d);
+            return -1;
+        }
     }
     closedir(d);
     return 0;
@@ -493,13 +480,13 @@ static int parse_hex_port(const char *s, int *port_out)
 
 enum table_mode { TABLE_COLLECT, TABLE_HAS };
 
-/* Parse one /proc/net/udp{,6} buffer: collect local ports for requested inodes,
+/* Parse one /proc/net/udp{,6} buffer: identify the unique owned socket,
  * or test for one port (inodes == NULL).  Returns 1 if the wanted port matched,
  * 0 otherwise. */
 static int parse_udp_table(char *buf, size_t len,
                            const struct inode_list *inodes, int want_port,
                            enum table_mode mode,
-                           struct port_list *ports, int *matched)
+                           struct native_socket *sock, int *matched)
 {
     size_t pos = 0;
     int hit = 0;
@@ -541,8 +528,10 @@ static int parse_udp_table(char *buf, size_t len,
                         unsigned long long ino = strtoull(fields[9], &end, 10);
                         if (errno == 0 && end && *end == '\0' &&
                             inodes && inode_list_has(inodes, ino)) {
-                            if (ports)
-                                (void)port_list_add(ports, port);
+                            if (sock->inode || !ino || copy_str(sock->owner.peer, sizeof(sock->owner.peer), fields[2]))
+                                return -1;
+                            sock->inode = ino;
+                            sock->owner.port = port;
                         }
                     }
                 }
@@ -566,40 +555,60 @@ static int load_net_table(const char *proc, const char *name, char **buf, size_t
     return read_file_alloc(path, buf, len, 4u * 1024u * 1024u);
 }
 
-int cluster_port(void)
+static int process_start(const char *proc, long pid, unsigned long long *started)
+{
+    char path[PATH_CAP], stat[1024];
+    if (snprintf(path, sizeof(path), "%s/%ld/stat", proc, pid) >= (int)sizeof(path)) return -1;
+    FILE *f = fopen(path, "r");
+    if (!f) return -1;
+    char *line = fgets(stat, sizeof(stat), f);
+    fclose(f);
+    /* comm (field 2) can itself contain spaces and closing parentheses. */
+    char *p = line ? strrchr(line, ')') : NULL;
+    if (!p) return -1;
+    char *save = NULL, *field = strtok_r(p + 1, " ", &save);
+    for (int i = 3; field && i < 22; i++) field = strtok_r(NULL, " ", &save);
+    if (!field || !all_digits(field)) return -1;
+    errno = 0;
+    *started = strtoull(field, NULL, 10);
+    return errno || !*started ? -1 : 0;
+}
+
+static int native_socket(struct native_socket *sock)
 {
     const char *proc = proc_root();
     struct pid_list pids = {0};
     struct inode_list inodes = {0};
-    struct port_list ports = {0};
+    struct native_owner *owner = &sock->owner;
+    unsigned long long start;
     int rc = -1;
-
-    if (find_ms_pids(proc, &pids) != 0)
-        goto done;
-    if (pids.n == 0)
-        goto done;
-    for (size_t i = 0; i < pids.n; i++)
-        (void)collect_socket_inodes(proc, pids.v[i], &inodes);
-    if (inodes.n == 0)
-        goto done;
+    memset(sock, 0, sizeof(*sock));
+    if (find_ms_pids(proc, &pids) || pids.n != 1) goto done;
+    owner->pid = pids.v[0];
+    if (process_start(proc, owner->pid, &owner->started) ||
+        collect_socket_inodes(proc, owner->pid, &inodes) || !inodes.n) goto done;
 
     const char *tables[] = {"udp6", "udp"};
     for (size_t t = 0; t < sizeof(tables) / sizeof(tables[0]); t++) {
         char *buf = NULL;
         size_t len = 0;
         if (load_net_table(proc, tables[t], &buf, &len) == 0) {
-            (void)parse_udp_table(buf, len, &inodes, 0, TABLE_COLLECT, &ports, NULL);
+            int result = parse_udp_table(buf, len, &inodes, 0, TABLE_COLLECT, sock, NULL);
             free(buf);
+            if (result < 0) goto done;
         }
     }
-    if (ports.n == 1)
-        rc = ports.v[0];
-
+    if (sock->inode && !process_start(proc, owner->pid, &start) && start == owner->started) rc = 0;
 done:
-    port_list_free(&ports);
     inode_list_free(&inodes);
     pid_list_free(&pids);
     return rc;
+}
+
+int cluster_port(void)
+{
+    struct native_socket sock;
+    return native_socket(&sock) ? -1 : sock.owner.port;
 }
 
 int cluster_port_free(int port)
@@ -1063,11 +1072,13 @@ static int link_native(struct route *r, long long deadline)
     return 0;
 }
 
-int cluster_park(int port, int (*journal)(int))
+int cluster_park(int port, int (*journal)(const struct native_owner *))
 {
     long long deadline = mono_ms() + MOI3_HANDOVER_PARK_DEADLINE_MS;
     struct route route;
-    if (route_read(&route, deadline) || port <= 0 || cluster_port() != port || journal(port)) return -1;
+    struct native_socket sock;
+    if (route_read(&route, deadline) || native_socket(&sock) || sock.owner.port != port ||
+        journal(&sock.owner)) return -1;
     return park_native(&route, deadline);
 }
 
@@ -1075,23 +1086,39 @@ int cluster_park(int port, int (*journal)(int))
 #define MOI3_SHARE_WAIT_MS 3000
 #endif
 
-static int wait_native(int port, long long until)
+static int recovered_socket(const struct native_owner *parked, struct native_socket *sock)
+{
+    if (native_socket(sock)) return 0;
+    const struct native_owner *now = &sock->owner;
+    if (now->port == parked->port) return 1;
+    /* Never infer a restart from a free port or a matching command-line argument.
+     * A recycled PID is a replacement only with a later kernel start time. */
+    if (!parked->pid || now->started <= parked->started || strcmp(now->peer, parked->peer) ||
+        !cluster_port_free(parked->port)) return 0;
+    char path[PATH_CAP], exe[PATH_CAP];
+    if (snprintf(path, sizeof(path), "%s/%ld/exe", proc_root(), now->pid) >= (int)sizeof(path)) return 0;
+    ssize_t n = readlink(path, exe, sizeof(exe));
+    return n == (ssize_t)strlen(DEFAULT_MSS_BIN) && !memcmp(exe, DEFAULT_MSS_BIN, n);
+}
+
+static int wait_native(const struct native_owner *parked, struct native_socket *sock, long long until)
 {
     while (mono_ms() < until) {
-        if (cluster_port() == port) return 0;
+        if (recovered_socket(parked, sock)) return 0;
         poll(NULL, 0, 50);
     }
     return -1;
 }
 
-int cluster_restore(int port)
+int cluster_restore(const struct native_owner *parked)
 {
     long long deadline = mono_ms() + MOI3_HANDOVER_RESTORE_DEADLINE_MS;
     struct route route;
+    struct native_socket before, after;
     if (route_read(&route, deadline) || link_native(&route, deadline)) return -1;
     long long fast = mono_ms() + MOI3_SHARE_WAIT_MS;
-    if (wait_native(port, fast < deadline ? fast : deadline)) {
-        if (!unchanged(&route, deadline) || !cluster_port_free(port) ||
+    if (wait_native(parked, &before, fast < deadline ? fast : deadline)) {
+        if (!unchanged(&route, deadline) || !cluster_port_free(parked->port) ||
             deadline - mono_ms() < 2 * MOI3_HANDOVER_RSI_TIMEOUT_MS + 1100) return -1;
         /* A timed-out POST may have taken effect. Always send the rising edge
          * in a different realtime second (MS-S latches at one-second resolution). */
@@ -1100,7 +1127,9 @@ int cluster_restore(int port)
         long long limit = mono_ms() + 1050;
         while (time(NULL) == second && mono_ms() < limit) poll(NULL, 0, 10);
         (void)rsi_simple("POST", route.stream, "{\"resync\":true}", deadline);
-        if (wait_native(port, deadline)) return -1;
+        if (wait_native(parked, &before, deadline)) return -1;
     }
-    return unchanged(&route, deadline) && cluster_port() == port ? 0 : -1;
+    if (!unchanged(&route, deadline) || !recovered_socket(parked, &after)) return -1;
+    return before.owner.pid == after.owner.pid && before.owner.started == after.owner.started &&
+           before.owner.port == after.owner.port && before.inode == after.inode ? 0 : -1;
 }

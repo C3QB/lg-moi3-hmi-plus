@@ -7,7 +7,7 @@
  * writing a complete IDR on that binding.
  *
  * Stop the wheel watcher and reap the socket owner before restoring the
- * native route. Retain the journal until MS-S confirms encoder activation,
+ * native route. Retain the journal until the route and MS-S socket agree,
  * including when recovery resumes after a supervisor restart.
  */
 #define _GNU_SOURCE
@@ -102,13 +102,21 @@ static int run(char *const argv[], char *reply, size_t size, int timeout_ms)
 
 static int restore(void)
 {
-    char text[16];
+    char text[96];
     int rc = read_text(PARKED, text, sizeof(text));
     if (rc) return rc == 1 ? 0 : -1;
-    int port;
-    if (sscanf(text, "%5d", &port) != 1 || port < 1 || port > 65535) return -1;
-    if (!cluster_port_free(port) && cluster_port() != port) return -1;
-    if (cluster_restore(port)) return -1;
+    struct native_owner parked = {0};
+    int end = 0;
+    /* A port-only journal from an earlier worker can only recover that port. */
+    if (sscanf(text, "%5d%n", &parked.port, &end) != 1 || parked.port < 1 || parked.port > 65535) return -1;
+    if (strcmp(text + end, "\n")) {
+        int used = 0;
+        if (text[end] != ' ' || sscanf(text + end, " %9ld %20llu %37[0-9A-Fa-f:]%n",
+            &parked.pid, &parked.started, parked.peer, &used) != 3 || strcmp(text + end + used, "\n") ||
+            parked.pid <= 0 || !parked.started) return -1;
+    }
+    if (!cluster_port_free(parked.port) && cluster_port() != parked.port) return -1;
+    if (cluster_restore(&parked)) return -1;
     return unlink(PARKED);
 }
 
@@ -193,15 +201,15 @@ static int fresh_input(const struct stream *s, long t)
            (s->au > last_au || t - input_progress <= 600);
 }
 
-static int journal(int port)
+static int journal(const struct native_owner *owner)
 {
     struct selection wanted;
     struct stream s;
     if (stopping || selection(&wanted) || wanted.cluster != CARPLAY || aa_busy() ||
-        port != cluster_port() || !stream_state(&s) || !fresh_input(&s, now())) return -1;
-    /* A timed-out RSI POST may still apply. Record the port before detaching. */
-    char text[16];
-    int n = snprintf(text, sizeof(text), "%d\n", port);
+        !stream_state(&s) || !fresh_input(&s, now())) return -1;
+    /* A timed-out RSI POST may still apply. Publish ownership before detaching. */
+    char text[96];
+    int n = snprintf(text, sizeof(text), "%d %ld %llu %s\n", owner->port, owner->pid, owner->started, owner->peer);
     last_au = s.au;
     last_out = s.out;
     return publish(PARKED, text, n);
