@@ -26,12 +26,15 @@
 #define READY CP_RUN "/ready"
 #define PARKED CP_RUN ".parked"  /* survives systemd RuntimeDirectory cleanup */
 #define SENDER "./carplay-sender"
+#define TILE "./carplay-tile"
 #define GUARD "/tmp/moi3-aa-cluster/guard.status"
 #define TAKEOVER_MS 9000
 
 int wheel_main(void);
 static volatile sig_atomic_t stopping;
-static pid_t sender, wheel, receiver;
+static pid_t sender, wheel, receiver, tile;
+static int cluster_monitor;
+static long tile_retry_at, cluster_retry_at;
 static struct endpoint destination;
 static char port_text[12];
 static int source_port, active;
@@ -126,13 +129,17 @@ static int release(void)
     return restore();
 }
 
-static int monitor(void)
+static int monitor(int cluster)
 {
-    if (cluster_endpoint(&destination)) return -1;
-    snprintf(port_text, sizeof(port_text), "%d", destination.port);
     unlink(MIB3_HELP_SOCK_DEFAULT);
-    sender = spawn((char *[]){ SENDER, "--monitor", "--dst", destination.dst, "--port", port_text,
-                  "--in", "unix:" MIB3_HELP_SOCK_DEFAULT, "--conn-state", STATE, "--ctl", CONTROL, NULL }, -1);
+    if (cluster) {
+        snprintf(port_text, sizeof(port_text), "%d", destination.port);
+        sender = spawn((char *[]){ SENDER, "--monitor", "--dst", destination.dst, "--port", port_text,
+                       "--in", "unix:" MIB3_HELP_SOCK_DEFAULT, "--conn-state", STATE, "--ctl", CONTROL, NULL }, -1);
+    } else {
+        sender = spawn((char *[]){ SENDER, "--monitor", "--in", "unix:" MIB3_HELP_SOCK_DEFAULT,
+                       "--conn-state", STATE, "--ctl", "", NULL }, -1);
+    }
     if (sender <= 0) return -1;
     struct stat st;
     for (int i = 0; i < 40 && lstat(MIB3_HELP_SOCK_DEFAULT, &st); ++i) usleep(25000);
@@ -141,10 +148,11 @@ static int monitor(void)
         chmod(MIB3_HELP_SOCK_DEFAULT, 0600) || lchown(MIB3_HELP_SOCK_DEFAULT, account->pw_uid, -1)) return -1;
     if (!access("/smack/load2", F_OK) && run((char *[]){"chsmack", "-a", "carplay::app",
         MIB3_HELP_SOCK_DEFAULT, NULL}, NULL, 0, 2000)) return -1;
+    cluster_monitor = cluster;
     return 0;
 }
 
-static int enable(void)
+static int enable(int cluster)
 {
     char reply[64];
     if (!receiver || kill(receiver, 0)) {
@@ -153,7 +161,7 @@ static int enable(void)
         if (sscanf(reply, "%d", &pid) != 1 || pid <= 1) return -1;
         receiver = pid;
     }
-    return monitor();
+    return monitor(cluster);
 }
 
 static int change_area(int area)
@@ -258,7 +266,7 @@ static int takeover(void)
               reply, sizeof(reply), 2200) && sscanf(reply, "%u %lu %lu", &seq, &clock, &stamp) == 3 &&
               seq <= 65535 && clock <= 0x1ffffffffUL && stamp <= (unsigned long)now())
         len += snprintf(cmd + len, sizeof(cmd) - len, " %u %lu %lu", seq, clock, stamp);
-    if (cluster_park(port, journal)) return -1;
+    if (cluster_park(&destination, port, journal)) return -1;
     return bind_port(port, cmd, len, started);
 }
 
@@ -282,19 +290,22 @@ static int watch_stream(const struct stream *s, long t)
     return advancing && t - progress >= 3000 ? -1 : 0;
 }
 
-static int supervise(void)
+static int supervise(int cluster, int route)
 {
     static struct cp_display advertised;
     static int pending_area = -1;
     struct cp_display next;
-    if (display_settings(&next)) return -1;
+    if (!cluster || display_settings(&next)) {
+        if (route) return -1;
+        next = (struct cp_display){.area = CP_CENTER_SPLIT, .url = "maps:/car/instrumentcluster/map"};
+    }
     if (sender > 0 && waitpid(sender, NULL, WNOHANG) == sender) {
         sender = 0;
         return -1;
     }
     if (sender > 0 && kill(receiver, 0)) return -1;
     if (!sender) {
-        if (enable()) return -1;
+        if (enable(route)) return -1;
         pending_area = -1;
     } else if (advertised.area != next.area) {
         /* Custom geometry and scene are negotiated only on reconnect. */
@@ -304,13 +315,14 @@ static int supervise(void)
         if (publish(CP_DISPLAY, &next, sizeof(next))) return -1;
         advertised = next;
     }
+    if (pending_area >= 0 && !change_area(pending_area)) pending_area = -1;
+    if (!route) return 0;
     struct stream s;
     long t = now();
     if (!stream_state(&s)) {
         input_since = 0;
         return source_port ? watch_stream(NULL, t) : 0;
     }
-    if (pending_area >= 0 && !change_area(pending_area)) pending_area = -1;
     if (!source_port) {
         if (!s.au || s.au == last_au) {
             if (t - input_progress > 600) input_since = 0;
@@ -328,40 +340,77 @@ static int supervise(void)
     return 0;
 }
 
+static void tile_stop(void)
+{
+    terminate(&tile);
+    unlink(CP_TILE_SOCKET);
+    unlink(CP_TILE_LIVE);
+}
+
+static void tile_update(int selected)
+{
+    if (!selected) {
+        if (tile) tile_stop();
+        tile_retry_at = 0;
+        return;
+    }
+    if (tile > 0) {
+        if (waitpid(tile, NULL, WNOHANG) == 0) return;
+        tile = 0;
+        tile_stop();
+    }
+    long t = now();
+    if (t < tile_retry_at) return;
+    tile_retry_at = t + 2000;
+    tile = spawn((char *[]){TILE, NULL}, -1);
+}
+
 int main(int argc, char **argv)
 {
     signal(SIGTERM, stop);
     signal(SIGINT, stop);
     unlink(READY);
+    unlink(CP_TILE_READY);
+    tile_stop();
     if (argc == 2 && !strcmp(argv[1], "--restore")) return release() != 0;
     if (argc != 1 || release() || publish(READY, "1\n", 2)) return 1;
+    int tile_supported = !access(TILE, X_OK) && !publish(CP_TILE_READY, "1\n", 2);
     while (!stopping) {
-        if (!sender && restore()) { sleep(2); continue; }
         struct selection wanted;
         struct stat st;
-        if (lstat(CP_SETTINGS, &st) || !S_ISDIR(st.st_mode) || selection(&wanted)) {
-            if (sender || !access(PARKED, F_OK)) release();
-            usleep(500000);
+        char preference[8];
+        int settings_ok = !lstat(CP_SETTINGS, &st) && S_ISDIR(st.st_mode);
+        int tile_selected = tile_supported && settings_ok &&
+                            !read_text(CP_SETTINGS "/carplay-home-tile", preference, sizeof(preference)) &&
+                            !strcmp(preference, "1\n");
+        int sources_ok = settings_ok && !selection(&wanted);
+        int cluster = sources_ok && wanted.cluster == CARPLAY;
+        tile_update(tile_selected);
+        int route = cluster && sender && cluster_monitor;
+        if (cluster && !route && now() >= cluster_retry_at) {
+            route = !cluster_endpoint(&destination);
+            if (!route) cluster_retry_at = now() + 5000;
+        }
+        if (!cluster) cluster_retry_at = 0;
+        if (sender && ((!route && !tile_selected) || cluster_monitor != route)) {
+            /* Reap the RTP socket owner before handback, then reread preferences. */
+            if (release()) sleep(2);
             continue;
         }
-        if (wanted.cluster != CARPLAY) {
-            if (sender) {
-                /* Handback may take seconds. Re-read the selection before
-                 * giving AA the cluster, even on a successful release. */
-                if (release()) sleep(2);
-                continue;
-            }
-            project(wanted);
-            usleep(500000);
-            continue;
+        if (!cluster_monitor || !sender) {
+            if (restore()) { sleep(2); continue; }
         }
-        if (project(wanted) || supervise()) {
+        int projected = !sources_ok || !project(wanted);
+        if ((route && !projected) || ((route || tile_selected) && supervise(cluster, route))) {
             release();
-            sleep(2);
+            if (route) cluster_retry_at = now() + 10000;
+            else sleep(2);
             continue;
         }
-        usleep(200000);
+        usleep(cluster || tile_selected ? 200000 : 500000);
     }
+    unlink(CP_TILE_READY);
+    tile_stop();
     unlink(READY);
     return release() != 0;
 }

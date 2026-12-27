@@ -12,7 +12,7 @@
  *
  * Reattach the native stream or recreate the missing surface. RSI reports
  * configuration, not encoder activity. Require a fresh share_surface_id event
- * from MS-S and a final route check before reporting successful restoration.
+ * or native RTP from MS-S, plus a final route check, before reporting success.
  */
 
 #ifndef _POSIX_C_SOURCE
@@ -22,15 +22,19 @@
 #include "handover.h"
 #include "rsi.h"
 
+#include <arpa/inet.h>
 #include <ctype.h>
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <ifaddrs.h>
+#include <net/if.h>
 #include <poll.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/socket.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -1155,14 +1159,98 @@ static int log_open(struct share_log *log, long long deadline)
     return 0;
 }
 
-int cluster_park(int port, int (*journal)(int))
+static int video_payload(const unsigned char *data, size_t size)
+{
+    const size_t rtp = 12, ts = 188;
+    if (size < rtp + ts || data[0] != 0x80 || (data[1] & 0x7f) != 33 || (size - rtp) % ts)
+        return 0;
+    int video = 0;
+    for (size_t i = rtp; i < size; i += ts) {
+        const unsigned char *packet = data + i;
+        if (packet[0] != 0x47 || (packet[1] & 0x80)) return 0;
+        if (!(packet[1] & 0x40) || !(packet[3] & 0x10)) continue;
+        size_t offset = (packet[3] & 0x20) ? 5u + packet[4] : 4u;
+        if (offset + 4 <= ts && !packet[offset] && !packet[offset + 1] &&
+            packet[offset + 2] == 1 && (packet[offset + 3] & 0xf0) == 0xe0)
+            video = 1;
+    }
+    return video;
+}
+
+/* The factory PC logger on MU1989 is a TCP trace sink. When an HTTP trace
+ * proxy is unavailable, confirm video directly from the native encoder. */
+static int native_video(const struct endpoint *endpoint, int source_port, long long deadline)
+{
+    char address[sizeof(endpoint->dst)];
+    memcpy(address, endpoint->dst, sizeof address);
+    address[sizeof(address) - 1] = '\0';
+    char *iface = strchr(address, '%');
+    if (!iface) return 0;
+    *iface++ = '\0';
+    struct sockaddr_in6 group = { .sin6_family = AF_INET6, .sin6_port = htons(endpoint->port),
+                                  .sin6_scope_id = if_nametoindex(iface) };
+    if (!group.sin6_scope_id || source_port <= 0 ||
+        inet_pton(AF_INET6, address, &group.sin6_addr) != 1 || !IN6_IS_ADDR_MULTICAST(&group.sin6_addr))
+        return 0;
+    struct ipv6_mreq membership = { group.sin6_addr, group.sin6_scope_id };
+    int fd = socket(AF_INET6, SOCK_DGRAM | SOCK_CLOEXEC | SOCK_NONBLOCK, 0);
+    if (fd < 0) return 0;
+    struct ifaddrs *interfaces;
+    if (getifaddrs(&interfaces)) {
+        close(fd);
+        return 0;
+    }
+    int enabled = 1, seen = 0;
+    if (setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &enabled, sizeof enabled) ||
+        bind(fd, (struct sockaddr *)&group, sizeof group) ||
+        setsockopt(fd, IPPROTO_IPV6, IPV6_JOIN_GROUP, &membership, sizeof membership)) {
+        freeifaddrs(interfaces);
+        close(fd);
+        return 0;
+    }
+    long long limit = mono_ms() + 1500;
+    if (deadline > limit) deadline = limit;
+    for (long long left; (left = deadline - mono_ms()) > 0;) {
+        struct pollfd p = {fd, POLLIN, 0};
+        int ready = poll(&p, 1, (int)left);
+        if (ready < 0 && errno == EINTR) continue;
+        if (ready <= 0 || !(p.revents & POLLIN)) break;
+        struct sockaddr_in6 peer;
+        socklen_t size = sizeof peer;
+        unsigned char data[4096];
+        ssize_t n = recvfrom(fd, data, sizeof data, MSG_TRUNC, (struct sockaddr *)&peer, &size);
+        if (n <= 0 || n > (ssize_t)sizeof data || size != sizeof peer ||
+            peer.sin6_family != AF_INET6 || ntohs(peer.sin6_port) != source_port ||
+            !video_payload(data, (size_t)n)) continue;
+        for (const struct ifaddrs *entry = interfaces; entry; entry = entry->ifa_next) {
+            if (!entry->ifa_addr || entry->ifa_addr->sa_family != AF_INET6 ||
+                strcmp(entry->ifa_name, iface)) continue;
+            const struct sockaddr_in6 *local = (const struct sockaddr_in6 *)entry->ifa_addr;
+            if (IN6_ARE_ADDR_EQUAL(&local->sin6_addr, &peer.sin6_addr)) {
+                seen = 1;
+                break;
+            }
+        }
+        if (seen) break;
+    }
+    freeifaddrs(interfaces);
+    close(fd);
+    return seen;
+}
+
+int cluster_park(const struct endpoint *endpoint, int port, int (*journal)(int))
 {
     long long deadline = mono_ms() + MOI3_HANDOVER_PARK_DEADLINE_MS;
     /* Don't borrow the native port if handback can't be observed. */
     struct share_log log = {0};
     int rc = log_open(&log, request_deadline(deadline));
     log_close(&log);
-    if (rc) return -1;
+    if (rc && !native_video(endpoint, port, deadline - MOI3_HANDOVER_RSI_TIMEOUT_MS)) {
+        static int reported;
+        if (!reported) fprintf(stderr, "CARPLAY_HANDOFF_NO_NATIVE_VIDEO: trace and RTP unavailable\n");
+        reported = 1;
+        return -1;
+    }
     struct route route;
     if (route_read(&route, deadline) || journal(port)) return -1;
     return park_native(&route, deadline);
@@ -1182,9 +1270,10 @@ static int resync(const struct route *r, struct share_log *log, long long deadli
     time_t second = time(NULL);
     long long limit = mono_ms() + 1050;
     while (time(NULL) == second && mono_ms() < limit) poll(NULL, 0, 10);
-    int marked = !log_pump(log, request_deadline(deadline - MOI3_HANDOVER_RSI_TIMEOUT_MS), 1);
+    int marked = log && !log_pump(log, request_deadline(deadline - MOI3_HANDOVER_RSI_TIMEOUT_MS), 1);
     (void)rsi_simple("POST", r->stream, "{\"resync\":true}", deadline);
-    return marked && log_pump(log, deadline, 0) == 1 ? 0 : -1;
+    if (log) return marked && log_pump(log, deadline, 0) == 1 ? 0 : -1;
+    return 0;
 }
 
 int cluster_restore(void)
@@ -1197,13 +1286,24 @@ int cluster_restore(void)
     if (route_read(&route, deadline)) goto done;
     int observed = opened && !log_pump(&log, request_deadline(deadline), 1);
     int already_linked = route.linked;
-    /* Repair even if the log went away mid-session, but keep the journal
-     * until we can prove the encoder is actually running. */
-    if (link_native(&route, deadline) || !observed) goto done;
-    long long fast = mono_ms() + MOI3_SHARE_WAIT_MS;
-    int shared = already_linked ? 0 : log_pump(&log, fast < deadline ? fast : deadline, 0);
-    if (shared < 0 || (!shared && resync(&route, &log, deadline))) goto done;
-    if (unchanged(&route, deadline)) rc = 0;
+    /* Restore the exact route before observing encoder output. Leave the
+     * journal in place if neither observation path confirms handback. */
+    if (link_native(&route, deadline)) goto done;
+    if (observed) {
+        long long fast = mono_ms() + MOI3_SHARE_WAIT_MS;
+        int shared = already_linked ? 0 : log_pump(&log, fast < deadline ? fast : deadline, 0);
+        if (shared > 0 || (!shared && !resync(&route, &log, deadline))) {
+            if (unchanged(&route, deadline)) rc = 0;
+            goto done;
+        }
+    }
+    struct endpoint endpoint;
+    if (mono_ms() >= deadline || cluster_endpoint(&endpoint)) goto done;
+    int port = cluster_port();
+    int streaming = native_video(&endpoint, port, deadline);
+    if (!streaming && !observed && !resync(&route, NULL, deadline))
+        streaming = native_video(&endpoint, cluster_port(), deadline);
+    if (streaming && unchanged(&route, deadline)) rc = 0;
 done:
     log_close(&log);
     return rc;

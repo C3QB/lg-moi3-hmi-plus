@@ -321,7 +321,7 @@ A companion native screen showing compass, altitude and steering angle, also acc
 Open **System settings → HMI+ → Navigation & maps** while parked. Choose the source independently for each screen.
 
 - **Cluster map source** controls the map in the digital cockpit. Choose **Native Navigation**, **Android Auto** (default), or **Apple CarPlay** on supported builds. Open **Android Auto settings** for the adjustments below.
-- **Navigation tile source** controls the Home screen tile. It crops the map proportionally to fill the tile. You can keep the factory map in the cluster and show Android Auto on Home, or vice versa.
+- **Navigation tile source** controls the Home screen tile. Choose **Native Navigation**, **Android Auto**, or **Apple CarPlay** on supported builds. The tile returns to the native map when CarPlay video stops updating.
 
 ![Navigation & maps with Cluster map source and Navigation tile source](images/cluster-settings.png)
 
@@ -369,7 +369,7 @@ Position and margin changes apply live. For settings marked **restart AA**, disc
 
 Show a separate map from your iPhone in the digital cockpit while keeping the main CarPlay screen available for other apps. The Home navigation tile keeps its own source.
 
-While parked, open **System settings → HMI+ → Navigation & maps**. Set **Cluster map source** to **Apple CarPlay**, then connect your iPhone. If it’s already connected, choose **Apple CarPlay settings → Reconnect CarPlay**.
+While parked, open **System settings → HMI+ → Navigation & maps**. Choose **Apple CarPlay** for **Cluster map source**, **Navigation tile source**, or both, then connect your iPhone. If it’s already connected, choose **Apple CarPlay settings → Reconnect CarPlay**.
 
 Open **Apple CarPlay settings** to adjust the cluster map:
 
@@ -380,7 +380,7 @@ Open **Apple CarPlay settings** to adjust the cluster map:
 
 Use the steering wheel controls to zoom while the cluster map is active. Fixed presets can switch live. Reconnect CarPlay after selecting Custom, editing insets or changing navigation preferences. **Reset CarPlay defaults** leaves both source selections and Android Auto settings unchanged.
 
-> **CarPlay compatibility:** Cluster maps have been verified on a physical **MU1940** unit. The worker passed checks against extracted **MU1988** firmware. **MU1989** is supported for the matching stock receiver files. Its display bindings were checked against supplied binaries, not in a vehicle. Activation rejects mixed or modified sets.
+> **CarPlay compatibility:** Cluster maps have been verified on a physical **MU1940** unit. The worker passed checks against extracted **MU1988** firmware. **MU1989** is supported for the matching stock receiver files. Its display bindings were checked against supplied binaries. A parked-vehicle retest of the native video handoff fix is pending. Activation rejects mixed or modified sets.
 
 ## Ambient lighting
 

@@ -139,7 +139,7 @@ final class TileSettingsPanel {
         for(int kind:ClusterMapSettings.kinds()){
             Row row=state.make(kind,false);row.set_availableInVariant(false);state.masters.add(row);
         }
-        for(int kind:new int[]{MapSourceSettings.CLUSTER,MapSourceSettings.TILE,ClusterMapSettings.AA_SETTINGS,CarplaySettings.PAGE,CarplayTrialSettings.KIND}){
+        for(int kind:new int[]{MapSourceSettings.CLUSTER,MapSourceSettings.TILE,ClusterMapSettings.AA_SETTINGS,CarplaySettings.PAGE}){
             Row row=state.make(kind,false);row.set_availableInVariant(false);state.masters.add(row);
         }
         for(int kind:CarplaySettings.kinds()){
@@ -210,7 +210,7 @@ final class TileSettingsPanel {
         // Keep the native list in place while polling values. Its row-height notifications handle reflow.
         if(state.page==ClusterSettingsNavigation.TOOLBOX||state.page==ClusterSettingsNavigation.VEHICLE||state.page==ClusterSettingsNavigation.SOUNDS||AssetTransferSettings.ownsPage(state.page))state.syncValues();
         state.syncUpdateOverlay();
-        if(state.revision!=TileThemeSettings.revision()||state.clusterRevision!=ClusterMapSettings.revision()||state.languageRevision!=HmiLanguage.revision()
+        if(state.revision!=TileThemeSettings.revision()||state.clusterRevision!=ClusterMapSettings.revision()+CarplaySettings.revision()||state.languageRevision!=HmiLanguage.revision()
             ||!state.resetStatus.equals(NativeTileMigration.resetStatus()))state.refresh();
     }}
     private static State stateOf(ViewModel view){if(view==null)return null;WidgetModel donor=NativeSettingsWidgets.find(view,"ProximityOnOff");return donor==null?null:STATES.get(donor.getParent());}
@@ -424,7 +424,6 @@ final class TileSettingsPanel {
                kind==LAUNCH&&!PerformanceExtension.enabled("LaunchTimer")||
                kind==POWER_UNIT&&!PerformanceExtension.enabled("Performance"))return false;
             if(MapSourceSettings.owns(kind)||kind==ClusterMapSettings.AA_SETTINGS)return page==ClusterSettingsNavigation.CLUSTER;
-            if(kind==CarplayTrialSettings.KIND)return page==ClusterSettingsNavigation.CLUSTER&&!CarplaySettings.available();
             if(CarplaySettings.owns(kind)){
                 if(kind==CarplaySettings.PAGE)return page==ClusterSettingsNavigation.CLUSTER&&CarplaySettings.available();
                 if(CarplaySettings.ownsInset(kind))return page==ClusterSettingsNavigation.CARPLAY_SAFE_AREA_PAGE;
@@ -449,6 +448,7 @@ final class TileSettingsPanel {
             return true;
         }
         void showPage(int next){
+            if(next==ClusterSettingsNavigation.CLUSTER)MapSourceSettings.reload();
             ToolboxSettings.cancelConfirmationWhenLeaving(next);
             if(page==ClusterSettingsNavigation.EXPERT&&next!=page)expertMenu.close();
             boolean custom=next!=ClusterSettingsNavigation.SCREEN;
@@ -551,8 +551,11 @@ final class TileSettingsPanel {
             if(row.button==null||row.text==null||(!option&&!toggle(kind)&&row.value==null))throw new IllegalStateException("Unsupported native row children");
             if(option&&kind==CarplaySettings.PRESET){
                 // The factory brightness popup shortens the restart warning.
-                de.vw.mib.graphics.font.FontAttribs font=new de.vw.mib.graphics.font.FontAttribs(row.text.get_font());
-                font.setSize(22);row.text.set_font(font);
+                de.vw.mib.graphics.font.FontAttribs donorFont=row.text.get_font();
+                if(donorFont!=null){
+                    de.vw.mib.graphics.font.FontAttribs font=new de.vw.mib.graphics.font.FontAttribs(donorFont);
+                    font.setSize(22);row.text.set_font(font);
+                }
                 row.text.set_width(row.get_width()-row.text.get_x()-18);
                 row.text.set_lineBreakMode(TextAreaModel.LINEBREAKMODE_CHARACTER_ON_TRUNCATION);
                 row.text.set_shorten(false);
@@ -622,7 +625,7 @@ final class TileSettingsPanel {
             // a previously visible row while the settings list is changing pages.
             syncValues();
             boolean changedPermission=false;
-            for(Row row:masters)if(row.kind==CarplaySettings.PAGE||row.kind==CarplayTrialSettings.KIND){
+            for(Row row:masters)if(row.kind==CarplaySettings.PAGE){
                 boolean available=page!=ClusterSettingsNavigation.SCREEN&&visibleOnPage(row.kind);
                 if(row.is_availableInVariant()!=available){row.set_availableInVariant(available);changedPermission=true;}
             }
@@ -728,9 +731,12 @@ final class TileSettingsPanel {
             // Rows are also synchronized before native init; gate input without invoking that path.
             button.set_interactive(enabled&&kind!=ClusterMapSettings.STATUS);text.set_enabled(toolbox||enabled);if(value!=null)value.set_enabled(toolbox||enabled);
             if(option){
-                if(kind==MapSourceSettings.CLUSTER){
+                if(MapSourceSettings.owns(kind)){
                     int count=optionCount();
                     if(control.getItemCount()!=count){control=new LocalListItemControl(count);setListItemControl(control);}
+                    if(index>=count){
+                        text.set_text("");button.set_activated(false);button.set_interactive(false);return;
+                    }
                 }
                 text.set_text(choiceLabel(kind,index));button.set_activated(selected(kind)==index);
             }

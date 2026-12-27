@@ -21,10 +21,10 @@
  *   cluster_port:     discovered UDP source port, or -1 if MS-S is absent,
  *                     owns no bound UDP socket, or the answer is ambiguous.
  *   cluster_park:     calls journal(port) after validating the native route and
- *                     log availability, before any mutation. Returns 0 only
+ *                     trace availability or native RTP, before any mutation. Returns 0 only
  *                     for a journaled, detached/absent surface; -1 on failure.
  *   cluster_restore:  0 only for a verified native route AND a fresh MS-S
- *                     encoder confirmation. Keep the journal on -1.
+ *                     encoder confirmation over trace or native RTP. Keep the journal on -1.
  *   cluster_port_free: 1 only when /proc/net/udp{,6} was readable and the
  *                     port is absent; 0 when held, invalid, or unconfirmed.
  *
@@ -58,7 +58,7 @@ struct endpoint {
 
 int cluster_endpoint(struct endpoint *out);
 int cluster_port(void);
-int cluster_park(int port, int (*journal)(int));
+int cluster_park(const struct endpoint *endpoint, int port, int (*journal)(int));
 int cluster_restore(void);
 int cluster_port_free(int port);
 

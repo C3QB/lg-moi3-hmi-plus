@@ -226,7 +226,7 @@ static s64 renderer_scale(json_object *obj){
   if (!json_object_is_type(value, json_type_double) && !json_object_is_type(value, json_type_int)) return 0;
   double milli = json_object_get_double(value) * 1000;
   /* The step comparison multiplies this by 115. */
-  return milli >= 1 && milli < INT64_MAX / 115 ? (s64)milli : 0;
+  return milli >= 1 && milli < (double)(INT64_MAX / 115) ? (s64)milli : 0;
 }
 
 /* Polling and WebSocket events share a baseline per renderer, so repeated

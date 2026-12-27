@@ -14,6 +14,17 @@
 #define CP_RUN "/run/hmiplus-carplay"
 #endif
 #define CP_DISPLAY CP_RUN "/display"
+#define CP_TILE_SOCKET CP_RUN "/tile.sock"
+#define CP_TILE_LIVE CP_RUN "/tile-live"
+#define CP_TILE_READY CP_RUN "/tile-ready"
+#define CP_TILE_SURFACE 7006
+#define CP_TILE_WIDTH 1280
+#define CP_TILE_HEIGHT 480
+#define CP_TILE_MAX_CONFIG 16384u
+#define CP_TILE_MAX_FRAME (1u << 20)
+
+/* A local record contains optional Annex B parameter sets and one picture. */
+struct cp_tile_frame { unsigned config_bytes, frame_bytes; };
 /* Fixed areas can be selected live. Classic is already narrower than 440 px. */
 enum {
     CP_FULL, CP_SPLIT, CP_SPORT, CP_CLASSIC,

@@ -113,6 +113,7 @@ extern void  _exit(int);
 #include <sys/un.h>
 #include <sys/stat.h>
 #include <sys/ioctl.h>
+#include <sys/uio.h>
 #include <netinet/in.h>
 #include <arpa/inet.h>
 #include <net/if.h>
@@ -929,6 +930,66 @@ static int decodable_start(const u8 *d, usize_t n)
     return 0;
 }
 
+#ifndef MIB3_UNIT_AARCH64
+struct tile_tap { int fd, ready, started; u64 retry_at, ready_by; };
+
+static void tile_tap_close(struct tile_tap *tap)
+{
+    if (tap->fd >= 0) close(tap->fd);
+    tap->fd = -1;
+    tap->ready = 0;
+    tap->started = 0;
+}
+
+/* A congested renderer loses its copy of the stream and resumes at a new IDR. */
+static void tile_tap_publish(struct tile_tap *tap, const Cfg *cfg, const u8 *frame,
+                             usize_t len, Feedback *feedback)
+{
+    if (tap->fd < 0) {
+        u64 now = now_ms();
+        if (now < tap->retry_at) return;
+        tap->retry_at = now + 1000;
+        un_t address = { .UFAMILY_ = AF_UNIX_, .UPATH_ = CP_TILE_SOCKET };
+        tap->fd = socket(AF_UNIX_, SOCK_STREAM_ | SOCK_NONBLOCK | SOCK_CLOEXEC, 0);
+        if (tap->fd < 0) return;
+        if (connect(tap->fd, (void *)&address, sizeof(address))) {
+            tile_tap_close(tap);
+            return;
+        }
+        int buffer_bytes = CP_TILE_MAX_FRAME + CP_TILE_MAX_CONFIG;
+        setsockopt(tap->fd, SOL_SOCKET, SO_SNDBUF, &buffer_bytes, sizeof(buffer_bytes));
+        tap->ready_by = now + 8000;
+    }
+    if (!tap->ready) {
+        char ready;
+        ssize_t got = recv(tap->fd, &ready, 1, MSG_DONTWAIT);
+        if (got < 0 && (errno == EAGAIN || errno == EINTR) && now_ms() < tap->ready_by) return;
+        if (got != 1 || ready != 'R') {
+            tile_tap_close(tap);
+            return;
+        }
+        tap->ready = 1;
+        request_keyframe(feedback);
+    }
+    int idr = au_has_idr(frame, len);
+    if (!tap->started && !idr) return;
+    if (!len || len > CP_TILE_MAX_FRAME || (idr && (!cfg->has_sps || !cfg->has_pps ||
+        !cfg->len || cfg->len > CP_TILE_MAX_CONFIG))) {
+        tile_tap_close(tap);
+        return;
+    }
+    struct cp_tile_frame header = { idr ? cfg->len : 0, len };
+    struct iovec parts[] = {{&header, sizeof(header)}, {cfg->b, header.config_bytes}, {(void *)frame, len}};
+    struct msghdr message = {.msg_iov = parts, .msg_iovlen = 3};
+    if (sendmsg(tap->fd, &message, MSG_DONTWAIT | MSG_NOSIGNAL) !=
+        (ssize_t)(sizeof(header) + header.config_bytes + len)) {
+        tile_tap_close(tap);
+        return;
+    }
+    tap->started = 1;
+}
+#endif
+
 static long pending_bytes(int fd)
 {
     int avail = 0;
@@ -1574,6 +1635,9 @@ int mib3_run(int argc, char **argv)
             m.feedback = (Feedback){.fd = uni};
             if (monitor && m.out_fd >= 0) request_keyframe(&m.feedback);
             cfg_reset(&cfg);            /* a fresh connection owes us a header   */
+#ifndef MIB3_UNIT_AARCH64
+            struct tile_tap tile = {.fd = -1};
+#endif
             hdr_pending = 1;            /* ...which must ride its next VCL AU     */
             streaming = 0;
             say("conn open  frame=");   say_int("", (long)frame);
@@ -1903,6 +1967,9 @@ int mib3_run(int argc, char **argv)
                 /* Count input before the binding check so the supervisor can
                  * detect a live stream in monitor mode. */
                 g_au_in++;
+#ifndef MIB3_UNIT_AARCH64
+                if (monitor) tile_tap_publish(&tile, &cfg, uo, (usize_t)len, &m.feedback);
+#endif
                 if (m.out_fd < 0) {
                     /* Keep codec configuration but do not queue stale frames
                      * while unbound. */
@@ -1974,6 +2041,9 @@ int mib3_run(int argc, char **argv)
 
             }
             frame = pc.frame;
+#ifndef MIB3_UNIT_AARCH64
+            tile_tap_close(&tile);
+#endif
             close(uni);
             /* EOF invalidates both the in-flight picture and the jitter queue.
              * Never flush old navigation onto a released or re-acquired port. */

@@ -30,9 +30,8 @@ final class ClusterMapSettings {
 
     // Keep the persisted aspect-ratio field/IDs compatible; it is no longer a UI option.
     static int[] kinds(){int[] result=new int[COUNT+2];int at=0;result[at++]=RESTART;result[at++]=STATUS;for(int i=0;i<COUNT;i++)if(BASE+i!=108)result[at++]=BASE+i;result[at]=RESET;return result;}
-    static boolean owns(int kind){return kind>=BASE&&kind<=RESET||kind==RESTART||kind==AA_SETTINGS||kind==CarplayTrialSettings.KIND||MapSourceSettings.owns(kind);}
+    static boolean owns(int kind){return kind>=BASE&&kind<=RESET||kind==RESTART||kind==AA_SETTINGS||MapSourceSettings.owns(kind);}
     static boolean enabled(int kind){
-        if(kind==CarplayTrialSettings.KIND)return !MapSourceSettings.carplayAvailable()&&CarplayTrialSettings.enabled();
         if(kind==AA_SETTINGS)return MapSourceSettings.selected(MapSourceSettings.CLUSTER)==MapSourceSettings.ANDROID_AUTO;
         if(!owns(kind)||MapSourceSettings.owns(kind))return true;
         if(kind==STATUS)return true;
@@ -40,7 +39,6 @@ final class ClusterMapSettings {
     }
     static boolean isBoolean(int kind){return kind==100||kind==101||kind==108||kind==112||kind==114;}
     static String shortLabel(int kind){
-        if(kind==CarplayTrialSettings.KIND)return CarplayTrialSettings.label();
         if(kind==AA_SETTINGS)return text("maps.androidAutoSettings");
         if(MapSourceSettings.owns(kind))return MapSourceSettings.label(kind);
         if(kind==RESTART)return text("maps.restartMap");
@@ -51,22 +49,21 @@ final class ClusterMapSettings {
         return kind==100||kind==101||kind==109||kind==110?TileText.format("maps.restartAA",label):label;
     }
     static String label(int kind){
-        if(kind==CarplayTrialSettings.KIND||kind==AA_SETTINGS)return shortLabel(kind);
+        if(kind==AA_SETTINGS)return shortLabel(kind);
         if(kind==RESTART||MapSourceSettings.owns(kind))return shortLabel(kind);
         if(kind==STATUS)return text("maps.cluster");
         String label=kind==RESET?text("maps.reset"):text("maps."+LABELS[kind-BASE]);
         return TileText.format("maps.clusterLabel",label);
     }
-    static int count(int kind){return kind==CarplayTrialSettings.KIND?2:MapSourceSettings.owns(kind)?MapSourceSettings.count(kind):kind==STATUS||kind==RESTART?1:kind==RESET?2:MAX[kind-BASE]-MIN[kind-BASE]+1;}
+    static int count(int kind){return MapSourceSettings.owns(kind)?MapSourceSettings.count(kind):kind==STATUS||kind==RESTART||kind==AA_SETTINGS?1:kind==RESET?2:MAX[kind-BASE]-MIN[kind-BASE]+1;}
     static synchronized int selected(int kind){
         load();
-        if(kind==CarplayTrialSettings.KIND||kind==AA_SETTINGS)return 0;
+        if(kind==AA_SETTINGS)return 0;
         return MapSourceSettings.owns(kind)?MapSourceSettings.selected(kind):kind>=STATUS?0:values[kind-BASE]-MIN[kind-BASE];
     }
     static synchronized boolean checked(int kind){load();return values[kind-BASE]!=0;}
     static String option(int kind,int index){
         if(index<0||index>=count(kind))throw new IllegalArgumentException("Invalid cluster option");
-        if(kind==CarplayTrialSettings.KIND)return MapSourceSettings.carplayAvailable()?"":CarplayTrialSettings.option(index);
         if(MapSourceSettings.owns(kind))return MapSourceSettings.option(kind,index);
         if(kind==RESTART)return text("maps.restart");
         if(kind==STATUS)return status();if(kind==RESET)return text(index==0?"maps.keepCurrent":"maps.restoreDefaults");
@@ -75,11 +72,10 @@ final class ClusterMapSettings {
         return number+(kind==111?" s":" px");
     }
     static synchronized String status(){load();return text(message); }
-    static synchronized long revision(){load();return revision+MapSourceSettings.revision()+(MapSourceSettings.carplayAvailable()?0:CarplayTrialSettings.revision());}
+    static synchronized long revision(){load();return revision+MapSourceSettings.revision();}
     static synchronized void reload(){MapSourceSettings.reload();loaded=false;load();revision++;}
     static synchronized void select(int kind,int index){
         load();if(!owns(kind)||!enabled(kind)||kind==STATUS||index<0||index>=count(kind))return;
-        if(kind==CarplayTrialSettings.KIND){if(!MapSourceSettings.carplayAvailable())CarplayTrialSettings.select(index);return;}
         if(kind==RESTART){
             Path parent=desired().toAbsolutePath().getParent(),temp=null;
             try{Files.createDirectories(parent);temp=Files.createTempFile(parent,".cluster-restart-",".tmp");

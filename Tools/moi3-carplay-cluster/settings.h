@@ -9,6 +9,7 @@
 #include <string.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#include "publish.h"
 
 #ifndef CP_SETTINGS
 #define CP_SETTINGS "/vw/moi3-hmi-trial"
@@ -32,21 +33,6 @@ static int read_text(const char *path, char *text, size_t size)
     close(fd);
     if (n < 0 || n != st.st_size || n >= (ssize_t)size || memchr(text, 0, n)) return -1;
     text[n] = 0;
-    return 0;
-}
-
-/* The HMI and AA guard may read concurrently. Never truncate the live file. */
-static int publish(const char *path, const void *data, size_t size)
-{
-    char tmp[256];
-    if (snprintf(tmp, sizeof(tmp), "%s.XXXXXX", path) >= (int)sizeof(tmp)) return -1;
-    int fd = mkstemp(tmp);
-    if (fd < 0) return -1;
-    int ok = write(fd, data, size) == (ssize_t)size && !fchmod(fd, 0644);
-    if (close(fd) || !ok || rename(tmp, path)) {
-        unlink(tmp);
-        return -1;
-    }
     return 0;
 }
 

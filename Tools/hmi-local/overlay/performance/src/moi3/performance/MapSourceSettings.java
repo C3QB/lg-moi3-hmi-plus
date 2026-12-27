@@ -18,8 +18,9 @@ final class MapSourceSettings {
     private static final String[] SOURCES={"native_navigation","android_auto","carplay"};
     private static final String[] LABELS={"maps.native","maps.androidAuto","maps.carplay"};
     private static int cluster=ANDROID_AUTO,tile=NATIVE;
-    private static boolean supported;
-    private static byte[] loadedFile,dormantSelection;
+    private static boolean supported,tileSupported;
+    private static final byte[] CARPLAY_TILE={'1','\n'};
+    private static byte[] loadedFile,dormantSelection,tilePreference;
     private static boolean loaded;
     private static long revision;
     private MapSourceSettings(){}
@@ -34,6 +35,7 @@ final class MapSourceSettings {
     private static boolean explicitPath(){return !System.getProperty("moi3.map.sources.file","").isEmpty();}
     /** An explicit test path keeps the previous direct read/write behaviour. */
     static Path selectionPath(){return explicitPath()?path():path().resolveSibling("map-selection.ini");}
+    private static Path tilePath(){return path().resolveSibling("carplay-home-tile");}
     /** Simulator builds support CarPlay by default; on the head unit the supervisor marker decides. */
     private static Path readyMarker(){
         String override=System.getProperty("moi3.carplay.ready.file","");
@@ -41,6 +43,12 @@ final class MapSourceSettings {
     }
     static boolean detectSupport(){
         return !Boolean.getBoolean("moi3.oncar")||Files.isRegularFile(readyMarker(),LinkOption.NOFOLLOW_LINKS);
+    }
+    private static boolean detectTileSupport(){
+        return !Boolean.getBoolean("moi3.oncar")||Files.isRegularFile(readyMarker().resolveSibling("tile-ready"),LinkOption.NOFOLLOW_LINKS);
+    }
+    static synchronized void refreshSupport(){
+        if(loaded&&(detectSupport()!=supported||detectTileSupport()!=tileSupported))reload();
     }
     private static byte[] dormant()throws IOException{
         if(supported||explicitPath())return null;
@@ -53,16 +61,17 @@ final class MapSourceSettings {
     static synchronized int count(int kind){
         load();
         if(kind==CLUSTER)return supported?3:2;
-        return kind==TILE?2:0;
+        return kind==TILE?(tileSupported?3:2):0;
     }
     static synchronized String option(int index){return option(CLUSTER,index);}
     static synchronized String option(int kind,int index){
         load();
-        if(kind==TILE&&(index==0||index==1))return TileText.text(LABELS[index]);
-        if(kind==CLUSTER&&index>=0&&index<(supported?3:2))return TileText.text(LABELS[index]);
+        if(index>=0&&index<count(kind))return TileText.text(LABELS[index]);
         throw new IllegalArgumentException("Invalid map source option");
     }
-    static synchronized int selected(int kind){load();return kind==CLUSTER?cluster:kind==TILE?tile:0;}
+    static synchronized int selected(int kind){
+        load();return kind==CLUSTER?cluster:kind==TILE?(tileSupported&&Arrays.equals(tilePreference,CARPLAY_TILE)?CARPLAY:tile):0;
+    }
     static synchronized long revision(){load();return revision;}
     static synchronized void reload(){loaded=false;load();revision++;}
     private static byte[] read(Path file)throws IOException{
@@ -97,7 +106,10 @@ final class MapSourceSettings {
         if(seen.size()!=2)throw new IllegalArgumentException("Both map sources required");return next;
     }
     private static void load(){
-        if(loaded)return;loaded=true;loadedFile=dormantSelection=null;supported=detectSupport();
+        if(loaded)return;loaded=true;loadedFile=dormantSelection=tilePreference=null;
+        supported=detectSupport();tileSupported=detectTileSupport();
+        try{tilePreference=readIfPresent(tilePath());}
+        catch(IOException failure){System.err.println("[MAP SOURCES] Invalid Home CarPlay preference: "+failure);}
         Path original=path(),selection=selectionPath(),target=supported?selection:original;
         try{
             dormantSelection=dormant();
@@ -107,33 +119,55 @@ final class MapSourceSettings {
                 byte[] b=read(original);int[] next=parse(b,false);cluster=next[0];tile=next[1];
             }else{cluster=ANDROID_AUTO;tile=NATIVE;}
         }
-        catch(IOException|IllegalArgumentException failure){System.err.println("[MAP SOURCES] Keeping previous sources: "+failure);}
+        catch(IOException|IllegalArgumentException failure){
+            if(!supported&&cluster==CARPLAY)cluster=NATIVE;
+            System.err.println("[MAP SOURCES] Using last available sources: "+failure);
+        }
     }
     static synchronized boolean select(int kind,int index)throws IOException{
         load();if(!owns(kind))return false;
-        boolean now=detectSupport();
-        if(now!=supported)throw new IOException("reopen settings; CarPlay availability changed");
-        int limit=kind==CLUSTER?(supported?3:2):2;
-        if(index<0||index>=limit)return false;
+        if(detectSupport()!=supported||detectTileSupport()!=tileSupported)
+            throw new IOException("reopen settings; CarPlay availability changed");
+        if(index<0||index>=count(kind))return false;
+        if(kind==TILE&&!Arrays.equals(readIfPresent(tilePath()),tilePreference))
+            throw new IOException("reopen settings; sources changed");
+        // Keep both legacy files readable by USB94 after rollback.
+        if(kind==TILE&&index==CARPLAY){
+            if(Arrays.equals(tilePreference,CARPLAY_TILE))return false;
+            save(tilePath(),CARPLAY_TILE);tilePreference=CARPLAY_TILE;revision++;return true;
+        }
         int nextCluster=kind==CLUSTER?index:cluster,nextTile=kind==TILE?index:tile;
         if(!supported&&nextCluster==CARPLAY)throw new IOException("reopen settings; CarPlay unavailable");
         // A native selection can explicitly cancel a dormant CarPlay choice,
         // even when the legacy file already shows the native projection.
-        if(nextCluster==cluster&&nextTile==tile&&dormantSelection==null)return false;
-        Path destination=supported?selectionPath():path();byte[] current=Files.exists(destination,LinkOption.NOFOLLOW_LINKS)?read(destination):null;
+        boolean clearTile=kind==TILE&&tilePreference!=null;
+        if(nextCluster==cluster&&nextTile==tile&&dormantSelection==null&&!clearTile)return false;
+        Path destination=supported?selectionPath():path();byte[] current=readIfPresent(destination);
         if(!Arrays.equals(current,loadedFile)||!Arrays.equals(dormant(),dormantSelection))throw new IOException("reopen settings; sources changed");
         if(!supported&&Files.exists(Paths.get(readyMarker().toAbsolutePath().getParent()+".parked"),LinkOption.NOFOLLOW_LINKS))
             throw new IOException("reopen settings; native map recovery pending");
-        byte[] bytes=("cluster="+SOURCES[nextCluster]+"\nnavigation_tile="+(nextTile==ANDROID_AUTO?"android_auto":"native_navigation")+"\n").getBytes(StandardCharsets.US_ASCII);
+        byte[] bytes=encode(nextCluster,nextTile);
         // Never leave an older CarPlay request to win on worker restart.
         // Machines without a supervisor keep their original single-file contract.
         if(dormantSelection!=null){
-            if(Arrays.equals(current,bytes)&&Arrays.equals(dormantSelection,bytes))return false;
-            save(selectionPath(),bytes);
-            dormantSelection=bytes;
+            int[] desired;
+            try{desired=parse(dormantSelection);}
+            catch(IllegalArgumentException failure){desired=new int[]{cluster,tile};}
+            byte[] nextDormant=encode(kind==CLUSTER?index:desired[0],kind==TILE?index:desired[1]);
+            if(!Arrays.equals(dormantSelection,nextDormant)){
+                save(selectionPath(),nextDormant);dormantSelection=nextDormant;
+            }else if(Arrays.equals(current,bytes)&&!clearTile)return false;
         }
         save(destination,bytes);
-        cluster=nextCluster;tile=nextTile;loadedFile=bytes;revision++;return true;
+        cluster=nextCluster;tile=nextTile;loadedFile=bytes;revision++;
+        if(clearTile){Files.delete(tilePath());tilePreference=null;}
+        return true;
+    }
+    private static byte[] encode(int cluster,int tile){
+        return ("cluster="+SOURCES[cluster]+"\nnavigation_tile="+SOURCES[tile]+"\n").getBytes(StandardCharsets.US_ASCII);
+    }
+    private static byte[] readIfPresent(Path file)throws IOException{
+        return Files.exists(file,LinkOption.NOFOLLOW_LINKS)?read(file):null;
     }
     private static void save(Path destination,byte[] bytes)throws IOException{
         Files.createDirectories(destination.toAbsolutePath().getParent());Path temp=Files.createTempFile(destination.toAbsolutePath().getParent(),".map-selection-",".ini");

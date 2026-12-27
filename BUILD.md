@@ -76,11 +76,11 @@ for path in sorted(Path("Tools").glob("**/i18n/en.properties")):
 PY
 ```
 
-## Optional CarPlay cluster worker
+## Optional CarPlay cluster and Home tile workers
 
-Build `Tools/moi3-carplay-cluster` with an AArch64 Linux toolchain targeting glibc 2.23 or older. Use curl 7.61.0 and json-c 0.12 development headers and point the linker at the firmware's `/usr/lib64` and `/lib64` in the SDK. Only `carplay-supervisor` links `libcurl.so.4` and `libjson-c.so.2`. Both are already installed on MU1940 and MU1988; do not package copies. For a development system with unversioned linker names, override `RSI_LIBS='-lcurl -ljson-c'`.
+Build `Tools/moi3-carplay-cluster` with an AArch64 Linux toolchain targeting glibc 2.23 or older. Use curl 7.61.0 and json-c 0.12 development headers and point the linker at the firmware's `/usr/lib64` and `/lib64` in the SDK. Only `carplay-supervisor` links `libcurl.so.4` and `libjson-c.so.2`. The supported firmware supplies both libraries. For an SDK with unversioned linker names, override `RSI_LIBS='-lcurl -ljson-c'`. The Home tile also needs OpenMAX IL 1.1.2 headers, the Wayland IVI application protocol C and client header, and Wayland, EGL and GLES2 headers. Set `OMX_HEADERS` and `WAYLAND` to the corresponding SDK or source directories and pass the remaining SDK include paths through `CPPFLAGS`. Use the target libraries for linkage and keep vendor libraries out of the USB package.
 
-The installed activation script uses the unit's `python`. Before the release builder generates manifests, run `make stage CLUSTER=/absolute/path/to/staged/system/cluster` once against a writable copy of the complete Android Auto payload. Keep the executables labeled `common::bin` and the receiver `common::lib`. Regenerate `cluster/SHA256SUMS` and the release manifest. Do not stage directly onto an installed release.
+The installed activation script uses the unit's `python`. Before the release builder generates manifests, run `make stage CLUSTER=/absolute/path/to/staged/system/cluster` once against a writable copy of the complete Android Auto payload. Keep the executables labeled `common::bin` and the receiver `common::lib`. Regenerate `cluster/SHA256SUMS` and the release manifest before installing. The release builder must supply an installer that writes `/run/hmiplus/carplay-recovery.ok` for the selected release when `HMIPLUS_CARPLAY_PREFLIGHT=1` and USB recovery completes without a factory recovery request.
 
 The worker checks the entire MU1940, MU1988 or MU1989 receiver set, not just the displayed software version. Only selecting CarPlay permits live activation. This changes `FailureAction` for `carplay.service` alone until reboot; it neither replaces the executable nor restarts a factory service. Bonjour and iAP2d retain their factory reboot policies. Check registration, SMACK, phone negotiation, navigation recovery and source switching on a parked unit before distribution.
 
