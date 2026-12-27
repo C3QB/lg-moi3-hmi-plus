@@ -380,7 +380,7 @@ Open **Apple CarPlay settings** to adjust the cluster map:
 
 Use the steering wheel controls to zoom while the cluster map is active. Fixed presets can switch live. Reconnect CarPlay after selecting Custom, editing insets or changing navigation preferences. **Reset CarPlay defaults** leaves both source selections and Android Auto settings unchanged.
 
-> **CarPlay compatibility:** Cluster maps have been verified on a physical **MU1940** unit. The worker passed checks against extracted **MU1988** firmware. **MU1989** is supported for the matching stock receiver files. Its display bindings were checked against supplied binaries. A parked-vehicle retest of the native video handoff fix is pending. Activation rejects mixed or modified sets.
+> **CarPlay compatibility:** Cluster maps have been verified on a physical **MU1940** unit. The worker passed checks against extracted **MU1988** firmware. **MU1989** is supported for the matching stock receiver files. Its display bindings were checked against supplied binaries. A parked-vehicle retest of the cluster handoff fix is pending. Activation rejects mixed or modified sets.
 
 ## Ambient lighting
 
@@ -483,7 +483,7 @@ Open **System settings → HMI+ → Customization → Skin resources**. Use **Se
 
 ## Supported languages
 
-HMI+ uses the language selected in **System settings → Language**. HMI+ supports **12 languages** — Croatian, Danish, Dutch, English, French, German, Italian, Polish, Portuguese, Romanian, Russian and Spanish.
+HMI+ uses the language selected in **System settings → Language**. HMI+ supports **13 languages** — Bulgarian, Croatian, Danish, Dutch, English, French, German, Italian, Polish, Portuguese, Romanian, Russian and Spanish.
 
 If a translation is unavailable, HMI+ displays the text in English.
 

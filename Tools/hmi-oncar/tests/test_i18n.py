@@ -140,6 +140,14 @@ public final class LanguageProof {
         text("offroadmonitor", "instrument.compass", "Компас");
         text("ambient-rgb", "custom", "Свой цвет");
         text("lifecycle-sound", "welcome", "Звук приветствия");
+        select("bg_BG");
+        text("tile-runtime", "settings.display", "Дисплей и плочки");
+        text("tile-runtime", "maps.carplaySettings", "Настройки на Apple CarPlay");
+        text("tile-runtime", "credits.bulgarian", "georgiai1 · Превод на български");
+        text("sportmonitor", "menu", "Динамика");
+        text("offroadmonitor", "instrument.compass", "Компас");
+        text("ambient-rgb", "custom", "Персонализиран");
+        text("lifecycle-sound", "welcome", "Звук при посрещане");
         select("da_DK");
         text("tile-runtime", "settings.display", "Skærm og fliser");
         text("tile-runtime", "credits.danish", "Kvaek · Dansk oversættelse");
@@ -161,7 +169,7 @@ class LanguageTest(unittest.TestCase):
         for module, directory in MODULES.items():
             with self.subTest(module=module):
                 resources = translations(directory, module)
-                for tag in ('da', 'de', 'en', 'es', 'fr', 'hr', 'it', 'nl', 'pl', 'pt', 'ro', 'ru'):
+                for tag in ('bg', 'da', 'de', 'en', 'es', 'fr', 'hr', 'it', 'nl', 'pl', 'pt', 'ro', 'ru'):
                     self.assertIn(f'moi3/{module}/i18n/{tag}.properties', resources)
 
     @unittest.skipUnless(shutil.which('javac') and shutil.which('java') and all(jar.is_file() for jar in JARS),
