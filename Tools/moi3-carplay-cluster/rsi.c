@@ -39,7 +39,7 @@ json_object *rsi_parse(const char *data, size_t len)
     return root;
 }
 
-CURL *rsi_open(const char *host, int port, const char *path)
+static CURL *rsi_open(const char *host, int port, const char *path)
 {
     char url[1280];
     const char *fmt = host[0] != '[' && strchr(host, ':') ? "http://[%s]:%d%s" : "http://%s:%d%s";

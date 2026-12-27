@@ -21,17 +21,16 @@
  *   cluster_port:     discovered UDP source port, or -1 if MS-S is absent,
  *                     owns no bound UDP socket, or the answer is ambiguous.
  *   cluster_park:     calls journal(port) after validating the native route and
- *                     log availability, before any mutation. Returns 0 only
+ *                     MS-S port ownership, before any mutation. Returns 0 only
  *                     for a journaled, detached/absent surface; -1 on failure.
- *   cluster_restore:  0 only for a verified native route AND a fresh MS-S
- *                     encoder confirmation. Keep the journal on -1.
+ *   cluster_restore:  0 only for a verified native route with MS-S holding
+ *                     the journaled port. Keep the journal on -1.
  *   cluster_port_free: 1 only when /proc/net/udp{,6} was readable and the
  *                     port is absent; 0 when held, invalid, or unconfirmed.
  *
  * Endpoint and filesystem overrides (production defaults in parentheses):
  *   MOI3_HANDOVER_RSI       (127.0.0.1) RSI host; MIB3_DLV_RSI also accepted
  *   MOI3_HANDOVER_RSI_PORT  (49600)     RSI port; MIB3_DLV_DMP also accepted
- *   MOI3_HANDOVER_LOG_PORT  (54321)     MS-S live HTTP log
  *   MOI3_HANDOVER_PROC      (/proc)     procfs root for port/port_free/interface
  *   MOI3_HANDOVER_SYS       (/sys)      sysfs root for eth0.3/eth0.5 detection
  *   MOI3_HANDOVER_MSS       (/lge/app_ro/graphics/multi-display/multi-screen-server)
@@ -59,7 +58,7 @@ struct endpoint {
 int cluster_endpoint(struct endpoint *out);
 int cluster_port(void);
 int cluster_park(int port, int (*journal)(int));
-int cluster_restore(void);
+int cluster_restore(int port);
 int cluster_port_free(int port);
 
 #endif

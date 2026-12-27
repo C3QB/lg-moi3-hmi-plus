@@ -14,10 +14,12 @@ import signal
 import struct
 import subprocess
 import sys
+import tempfile
 import time
 
 APP = '/lge/app_rw'
-RECEIVER = os.path.join(os.path.dirname(os.path.realpath(__file__)), 'carplay-receiver.so')
+PACKAGE = os.path.join(os.path.dirname(os.path.realpath(__file__)), 'carplay-receiver.so')
+RECEIVER = '/run/hmiplus-carplay-receiver.so'
 OVERRIDE = '/run/systemd/system/carplay.service.d/80-hmiplus-carplay.conf'
 STOCK = (
     ('smartlink/carplay/carplay.sh',
@@ -223,6 +225,27 @@ def switch(mem, slots):
         raise
 
 
+def stage_receiver():
+    # The factory process cannot traverse a private release. Keep a stable
+    # inode across worker restarts and never truncate a mapped library.
+    with open(PACKAGE, 'rb') as src:
+        image = src.read()
+    if os.path.exists(RECEIVER):
+        with open(RECEIVER, 'rb') as current:
+            if current.read() == image:
+                return
+    with tempfile.NamedTemporaryFile(dir=os.path.dirname(RECEIVER), delete=False) as tmp:
+        try:
+            tmp.write(image)
+            tmp.flush()
+            os.fchmod(tmp.fileno(), 0o755)
+            subprocess.check_call(['chsmack', '-a', 'common::lib', tmp.name])
+            os.rename(tmp.name, RECEIVER)
+        except (IOError, OSError, subprocess.CalledProcessError):
+            os.unlink(tmp.name)
+            raise
+
+
 def activate():
     output = subprocess.check_output(['systemctl', 'show', '-p', 'MainPID', 'carplay.service'])
     key, _, raw = output.strip().partition(b'=')
@@ -233,6 +256,7 @@ def activate():
         raise ValueError('factory CarPlay process unavailable')
     bindings = display_bindings(firmware(APP))
     libs = {i: base(pid, os.path.join(APP, STOCK[i][0])) for i in (2, 3)}
+    stage_receiver()
     symbols = elf_dynsym(RECEIVER)
     if not all(libs.values()) or not all(symbols.get(item[0]) for item in bindings):
         raise ValueError('missing display interfaces')

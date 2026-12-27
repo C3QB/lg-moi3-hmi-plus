@@ -108,7 +108,7 @@ static int restore(void)
     int port;
     if (sscanf(text, "%5d", &port) != 1 || port < 1 || port > 65535) return -1;
     if (!cluster_port_free(port) && cluster_port() != port) return -1;
-    if (cluster_restore()) return -1;
+    if (cluster_restore(port)) return -1;
     return unlink(PARKED);
 }
 

@@ -11,8 +11,8 @@
  * a second read confirms the same route still needs replacement.
  *
  * Reattach the native stream or recreate the missing surface. RSI reports
- * configuration, not encoder activity. Require a fresh share_surface_id event
- * from MS-S and a final route check before reporting successful restoration.
+ * configuration, not encoder activity. Verify the native route and ownership
+ * of the journaled UDP port; neither proves that frames are flowing.
  */
 
 #ifndef _POSIX_C_SOURCE
@@ -37,7 +37,6 @@
 #define NAV_SURFACE_NAME "navi-kombi-renderingsurface"
 #define NAV_DISPLAY_NAME "navi-kombi-display"
 #define NAV_STREAM_NAME  "navi-kombi-streamparameters"
-#define NAV_SURFACE_SLOT "33"
 #define MSS_NAME         "multi-screen-server"
 
 #define DEFAULT_RSI_HOST "127.0.0.1"
@@ -1064,107 +1063,11 @@ static int link_native(struct route *r, long long deadline)
     return 0;
 }
 
-/* MS-S reports encoder creation on its HTTP log, not in RSI. Use a short
- * subscription per operation, never a persistent process or on-disk log. */
-struct share_log {
-    CURL *easy;
-    CURLM *multi;
-    size_t matched;
-    int boundary, headers, shared;
-};
-
-static size_t log_header(char *p, size_t size, size_t count, void *ctx)
-{
-    struct share_log *log = ctx;
-    size_t n = size * count;
-    if (n == 2 && !memcmp(p, "\r\n", 2)) log->headers = 1;
-    return n;
-}
-
-static size_t log_data(char *p, size_t size, size_t count, void *ctx)
-{
-    /* Match across chunks, excluding unshare, startShare and slot 330. */
-    static const char key[] = "share_surface_id = " NAV_SURFACE_SLOT;
-    struct share_log *log = ctx;
-    size_t n = size * count;
-    for (size_t i = 0; i < n && !log->shared; ++i) {
-        unsigned char c = p[i];
-        int end = !isalnum(c) && c != '_';
-        if (!key[log->matched] && end) log->shared = 1;
-        if ((log->matched || log->boundary) && key[log->matched] && c == key[log->matched])
-            ++log->matched;
-        else log->matched = 0;
-        log->boundary = end;
-    }
-    return n;
-}
-
-static void log_close(struct share_log *log)
-{
-    if (log->multi && log->easy) curl_multi_remove_handle(log->multi, log->easy);
-    if (log->multi) curl_multi_cleanup(log->multi);
-    if (log->easy) curl_easy_cleanup(log->easy);
-}
-
-/* Drive the subscription only at observation points, never in a background
- * thread. Draining before a mutation also discards partial replayed events. */
-static int log_pump(struct share_log *log, long long deadline, int drain)
-{
-    while (mono_ms() < deadline) {
-        int running, ready;
-        if (curl_multi_perform(log->multi, &running) != CURLM_OK || !running) return -1;
-        if (log->headers) {
-            if (!drain && log->shared) return 1;
-            if (drain) {
-                if (curl_multi_wait(log->multi, NULL, 0, 0, &ready) != CURLM_OK) return -1;
-                if (!ready) {
-                    log->matched = log->shared = 0;
-                    log->boundary = 1;
-                    return 0;
-                }
-                continue;
-            }
-        }
-        long left = deadline - mono_ms();
-        if (left <= 0) break;
-        if (curl_multi_wait(log->multi, NULL, 0, (int)left, &ready) != CURLM_OK) return -1;
-    }
-    return drain ? -1 : 0;
-}
-
-static int log_open(struct share_log *log, long long deadline)
-{
-    char host[256];
-    int port;
-    if (rsi_host_port(host, sizeof(host), &port)) return -1;
-    const char *p = env_nonempty("MOI3_HANDOVER_LOG_PORT");
-    long logport = p ? strtol(p, NULL, 10) : 54321;
-    if ((p && !all_digits(p)) || logport < 1 || logport > 65535) return -1;
-    log->easy = rsi_open(host, (int)logport, "/");
-    if (!log->easy) return -1;
-    log->multi = curl_multi_init();
-    long status;
-    if (!log->multi ||
-        curl_easy_setopt(log->easy, CURLOPT_HTTP_VERSION, (long)CURL_HTTP_VERSION_1_0) ||
-        curl_easy_setopt(log->easy, CURLOPT_HEADERFUNCTION, log_header) ||
-        curl_easy_setopt(log->easy, CURLOPT_HEADERDATA, log) ||
-        curl_easy_setopt(log->easy, CURLOPT_WRITEFUNCTION, log_data) ||
-        curl_easy_setopt(log->easy, CURLOPT_WRITEDATA, log) ||
-        curl_multi_add_handle(log->multi, log->easy) != CURLM_OK || log_pump(log, deadline, 1) ||
-        curl_easy_getinfo(log->easy, CURLINFO_RESPONSE_CODE, &status) || status != 200) return -1;
-    return 0;
-}
-
 int cluster_park(int port, int (*journal)(int))
 {
     long long deadline = mono_ms() + MOI3_HANDOVER_PARK_DEADLINE_MS;
-    /* Don't borrow the native port if handback can't be observed. */
-    struct share_log log = {0};
-    int rc = log_open(&log, request_deadline(deadline));
-    log_close(&log);
-    if (rc) return -1;
     struct route route;
-    if (route_read(&route, deadline) || journal(port)) return -1;
+    if (route_read(&route, deadline) || port <= 0 || cluster_port() != port || journal(port)) return -1;
     return park_native(&route, deadline);
 }
 
@@ -1172,39 +1075,32 @@ int cluster_park(int port, int (*journal)(int))
 #define MOI3_SHARE_WAIT_MS 3000
 #endif
 
-static int resync(const struct route *r, struct share_log *log, long long deadline)
+static int wait_native(int port, long long until)
 {
-    if (!unchanged(r, deadline) || deadline - mono_ms() < 2 * MOI3_HANDOVER_RSI_TIMEOUT_MS + 1100)
-        return -1;
-    /* A timed-out POST may have taken effect. Always send the rising edge,
-     * in a different realtime second (MS-S latches at one-second resolution). */
-    (void)rsi_simple("POST", r->stream, "{\"resync\":false}", deadline);
-    time_t second = time(NULL);
-    long long limit = mono_ms() + 1050;
-    while (time(NULL) == second && mono_ms() < limit) poll(NULL, 0, 10);
-    int marked = !log_pump(log, request_deadline(deadline - MOI3_HANDOVER_RSI_TIMEOUT_MS), 1);
-    (void)rsi_simple("POST", r->stream, "{\"resync\":true}", deadline);
-    return marked && log_pump(log, deadline, 0) == 1 ? 0 : -1;
+    while (mono_ms() < until) {
+        if (cluster_port() == port) return 0;
+        poll(NULL, 0, 50);
+    }
+    return -1;
 }
 
-int cluster_restore(void)
+int cluster_restore(int port)
 {
     long long deadline = mono_ms() + MOI3_HANDOVER_RESTORE_DEADLINE_MS;
-    struct share_log log = {0};
-    int opened = !log_open(&log, request_deadline(deadline));
     struct route route;
-    int rc = -1;
-    if (route_read(&route, deadline)) goto done;
-    int observed = opened && !log_pump(&log, request_deadline(deadline), 1);
-    int already_linked = route.linked;
-    /* Repair even if the log went away mid-session, but keep the journal
-     * until we can prove the encoder is actually running. */
-    if (link_native(&route, deadline) || !observed) goto done;
+    if (route_read(&route, deadline) || link_native(&route, deadline)) return -1;
     long long fast = mono_ms() + MOI3_SHARE_WAIT_MS;
-    int shared = already_linked ? 0 : log_pump(&log, fast < deadline ? fast : deadline, 0);
-    if (shared < 0 || (!shared && resync(&route, &log, deadline))) goto done;
-    if (unchanged(&route, deadline)) rc = 0;
-done:
-    log_close(&log);
-    return rc;
+    if (wait_native(port, fast < deadline ? fast : deadline)) {
+        if (!unchanged(&route, deadline) || !cluster_port_free(port) ||
+            deadline - mono_ms() < 2 * MOI3_HANDOVER_RSI_TIMEOUT_MS + 1100) return -1;
+        /* A timed-out POST may have taken effect. Always send the rising edge
+         * in a different realtime second (MS-S latches at one-second resolution). */
+        (void)rsi_simple("POST", route.stream, "{\"resync\":false}", deadline);
+        time_t second = time(NULL);
+        long long limit = mono_ms() + 1050;
+        while (time(NULL) == second && mono_ms() < limit) poll(NULL, 0, 10);
+        (void)rsi_simple("POST", route.stream, "{\"resync\":true}", deadline);
+        if (wait_native(port, deadline)) return -1;
+    }
+    return unchanged(&route, deadline) && cluster_port() == port ? 0 : -1;
 }
