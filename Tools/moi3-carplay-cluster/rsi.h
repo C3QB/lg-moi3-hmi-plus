@@ -5,8 +5,6 @@
 #include <json-c/json.h>
 
 long long mono_ms(void);
-/* Both the request client and the streaming log use direct, proxy-free HTTP. */
-CURL *rsi_open(const char *host, int port, const char *path);
 /* Return an owned JSON root for reads. For mutations pass NULL for result. */
 int rsi_request(const char *host, int port, const char *method, const char *path,
                 const char *body, long long deadline, size_t limit, json_object **result);
