@@ -18,7 +18,8 @@ final class TilePageVisibility {
         "page.engineSpeed", "page.shiftLight", "page.shortConsumptionPrimary", "page.shortConsumptionSecondary",
         "page.longConsumptionPrimary", "page.longConsumptionSecondary", "page.analogClock", "page.temperatureSummary", "page.audioVu", "page.audioSpectrum",
         "group.PictureFrame", "group.HmiMonitor", "group.SignalScope", "page.instantConsumption",
-        "page.launch100", null, "page.launch60", "page.launch80120", "page.clusterSpeed"
+        "page.launch100", null, "page.launch60", "page.launch80120", "page.clusterSpeed",
+        "page.chargingCurrent", "page.range", "page.engineOilLevel", "page.tyreBattery"
     };
 
     static {

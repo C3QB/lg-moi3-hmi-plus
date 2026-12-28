@@ -89,6 +89,18 @@ final class PerformancePage {
     private static final String[] TEMPERATURE_ROW_LABELS={"tile.temperature.gearbox","tile.temperature.oil","tile.temperature.coolant"};
     private static final String[] ENGINE_STATE_LABELS={"tile.temperature.engineCold","tile.temperature.engineWarming","tile.temperature.engineReady"};
     private static final String[] FUEL_ROW_LABELS={"tile.fuel","tile.battery"};
+    private static final String[] RANGE_ROW_LABELS={"tile.range.fuel","tile.range.electric"};
+    private static final String[] OIL_LEVEL_ROW_LABELS={"tile.oilLevel.scale"};
+
+    static String[] levelLabels(int kind){
+        switch(kind){
+            case VehicleReadings.FUEL:return FUEL_ROW_LABELS;
+            case TEMPERATURE_SUMMARY:return TEMPERATURE_ROW_LABELS;
+            case VehicleReadings.RANGE:return RANGE_ROW_LABELS;
+            case VehicleReadings.OIL_LEVEL:return OIL_LEVEL_ROW_LABELS;
+            default:return null;
+        }
+    }
     static String title(int kind) { return TilePageVisibility.pageTitle(kind); }
 
     private static final int FIRST_LABEL_Y = 105;
@@ -229,6 +241,7 @@ final class PerformancePage {
 
     static boolean readingReady(int kind,PerformanceValues values,Map<?,?> feed){
         if(visualizer(kind)||instrumentPage(kind)||LaunchTimer.page(kind))return true;
+        if(kind==VehicleReadings.TYRE_BATTERY)return true; // Show the wheel rows even when the car has no lifetime data.
         if(kind==2){
             for(int i=0;i<MEASURED_TYRES.size();i++)if(!"--".equals(values.tyre(i)))return true;
             return false;
@@ -246,6 +259,10 @@ final class PerformancePage {
         if(kind==VehicleReadings.FUEL)return VehicleReadings.percentage(feed,"fuel")!=null||
             VehicleReadings.percentage(feed,"soc")!=null||!"--".equals(VehicleReadings.remaining(feed,0))||
             !"--".equals(VehicleReadings.remaining(feed,1));
+        if(kind==VehicleReadings.RANGE||kind==VehicleReadings.OIL_LEVEL){
+            for(VehicleReadings.Dial row:VehicleReadings.levels(feed,kind))if(row.valid)return true;
+            return false;
+        }
         if(ThemeRegistry.gauge(kind)!=null)return VehicleReadings.dial(feed,kind).valid;
         if(kind>=13)return VehicleReadings.text(feed,kind).anyData;
         return !"--".equals(values.power())||!"--".equals(values.gearbox)||!"--".equals(values.voltage);
@@ -474,7 +491,7 @@ final class PerformancePage {
     static String initialScaleLabel(int n,int i){
         if(n>=3&&n<=5)return String.valueOf(-20+200*i/4);
         if(n==7)return i==0?"0":i==4?"3":String.valueOf(3*i/4.0);
-        if(n==9)return PerformanceValues.scaleLabel(Math.round(DialTileReadings.powerAxisMax(TileThemeSettings.powerInHorsepower())*i/4));
+        if(n==9)return PerformanceValues.scaleLabel(Math.round(DialTileReadings.powerAxisMax(TileThemeSettings.powerUnit())*i/4));
         return "";
     }
 
@@ -540,9 +557,9 @@ final class PerformancePage {
                     performanceItem.dialLabels[i]=label;
                     if(temperatureScale)performanceItem.scaleLabels[i]=label;
                 }
-                if(n==9)performanceItem.updateScaleLabels(0,DialTileReadings.powerAxisMax(TileThemeSettings.powerInHorsepower()));
+                if(n==9)performanceItem.updateScaleLabels(0,DialTileReadings.powerAxisMax(TileThemeSettings.powerUnit()));
                 if(vehicleScale)performanceItem.updateScaleLabels(VehicleReadings.dial(LiveTileSource.dialFeed,n,
-                    n==VehicleReadings.RSI_POWER&&TileThemeSettings.powerInHorsepower()));
+                    TileThemeSettings.powerUnit()));
                 performanceItem.placeScaleLabels(n4,centerRow,size);
             }
             int readoutOffset=n==8?60:0; // Keep full-height digits clear of the G-meter centre cross.
@@ -623,12 +640,13 @@ final class PerformancePage {
             sizeText(performanceItem.donorUnit,34);
             performanceItem.donorUnit.set_alignmentHorizontal(1);
             arrayList.add(performanceItem.donorUnit);
-        } else if(n==VehicleReadings.FUEL||n==TEMPERATURE_SUMMARY){
+        } else if(levelLabels(n)!=null){
             boolean fuel=n==VehicleReadings.FUEL;
-            String[] labels=fuel?FUEL_ROW_LABELS:TEMPERATURE_ROW_LABELS;
+            boolean amounts=fuel||n==VehicleReadings.RANGE;
+            String[] labels=levelLabels(n);
             performanceItem.levelLabels=new TextArea[labels.length];
             performanceItem.levelValues=new TextArea[labels.length];
-            performanceItem.levelAmounts=fuel?new TextArea[labels.length]:null;
+            performanceItem.levelAmounts=amounts?new TextArea[labels.length]:null;
             performanceItem.levelTracks=new StaticImage[labels.length];
             int[] bounds=ShiftLightLayout.bar(n2,staticImageModel.get_width(),dialShift,displayPosition);
             int left=bounds[0],width=bounds[1];
@@ -642,15 +660,15 @@ final class PerformancePage {
                 arrayList.add(performanceItem.levelLabels[i]);
                 arrayList.add(performanceItem.levelValues[i]);
                 arrayList.add(performanceItem.levelTracks[i]);
-                if(fuel){
+                if(amounts){
                     performanceItem.levelAmounts[i]=text("Level_Amount_"+i,"",left+14,y+92,width-28,44,factoryTextStyles.unit);
                     performanceItem.levelAmounts[i].set_alignmentHorizontal(2);
                     performanceItem.levelAmounts[i].set_visible(false);
                     arrayList.add(performanceItem.levelAmounts[i]);
-                    if(i==1)performanceItem.showLevelRow(i,false);
+                    if(fuel&&i==1)performanceItem.showLevelRow(i,false);
                 }
             }
-            if(!fuel){
+            if(n==TEMPERATURE_SUMMARY){
                 performanceItem.engineStatus=text("Engine_Status","",left+14,performanceItem.engineStatusY(textTop),width-28,44,factoryTextStyles.unit);
                 performanceItem.engineColor=performanceItem.engineStatus.get_colorForeground();
                 arrayList.add(performanceItem.engineStatus);
@@ -1026,7 +1044,7 @@ final class PerformancePage {
                 }
             }else if(kind==1||kind>=VehicleReadings.SOC){
                 VehicleReadings.Dial reading=null;
-                try{reading=VehicleReadings.dial(LiveTileSource.dialFeed,kind,TileThemeSettings.powerInHorsepower());}
+                try{reading=VehicleReadings.dial(LiveTileSource.dialFeed,kind,TileThemeSettings.powerUnit());}
                 catch(Throwable failure){TileFailures.check(failure);TileFailures.once("restore scale "+kind,"tile theme could not read the axis for the scale numbers",failure);}
                 if(reading!=null){
                     displayedAxisMin=reading.axisMin;
@@ -1163,9 +1181,9 @@ final class PerformancePage {
             if(kind==VehicleReadings.SHIFT_LIGHT){updateShiftLight();return;}
             if(kind==1||kind>=13){updateVehicle();return;}
             if(kind<7){updateFixedReadings();return;}
-            boolean horsepower=kind==9&&TileThemeSettings.powerInHorsepower();
-            DialTileReadings reading=DialTileReadings.read(LiveTileSource.dialFeed,kind,true,horsepower);
-            if(kind==9)updateScaleLabels(0,DialTileReadings.powerAxisMax(horsepower));
+            String powerUnit=TileThemeSettings.powerUnit();
+            DialTileReadings reading=DialTileReadings.read(LiveTileSource.dialFeed,kind,true,powerUnit);
+            if(kind==9)updateScaleLabels(0,DialTileReadings.powerAxisMax(powerUnit));
             String unit=reading.unit.equals("degree")?"°":reading.unit;
             int value=0,angle=0,pointer=0;
             if(kind==8){value=reading.valid?reading.dialValue(kind):0;angle=(int)Math.round(reading.angle);}
@@ -1332,6 +1350,22 @@ final class PerformancePage {
                 }
                 repaint();return;
             }
+            if(kind==VehicleReadings.RANGE||kind==VehicleReadings.OIL_LEVEL){
+                VehicleReadings.Dial[] rows=VehicleReadings.levels(LiveTileSource.dialFeed,kind);
+                int accent=ShiftLightTheme.accentColor();
+                for(int i=0;i<rows.length;i++){
+                    VehicleReadings.Dial row=rows[i];
+                    String text=row.valid&&!row.unit.isEmpty()?row.text+" "+row.unit:row.text;
+                    updateLevel(i,text,row.valid?row.fraction/1000.0:Double.NaN,accent);
+                }
+                if(kind==VehicleReadings.RANGE){
+                    String scale=VehicleReadings.rangeScale(rows);
+                    if(!scale.equals(levelAmounts[0].get_text()))levelAmounts[0].set_text(scale);
+                    boolean showScale=!scale.isEmpty();
+                    if(levelAmounts[0].is_visible()!=showScale)levelAmounts[0].set_visible(showScale);
+                }
+                return;
+            }
             if(LaunchTimer.page(kind)){updateLaunch();return;}
             if(ThemeRegistry.gauge(kind)==null){
                 VehicleReadings.Text text=VehicleReadings.text(LiveTileSource.dialFeed,kind,(key,english)->HmiLanguage.text(TileText.MODULE,key,english));
@@ -1344,7 +1378,7 @@ final class PerformancePage {
                 repaint();return;
             }
             VehicleReadings.Dial reading=VehicleReadings.dial(LiveTileSource.dialFeed,kind,
-                kind==VehicleReadings.RSI_POWER&&TileThemeSettings.powerInHorsepower());
+                TileThemeSettings.powerUnit());
             long now=System.nanoTime()/1000000;
             if(reading.valid)lastVehicleReading=now;
             else if(lastVehicleReading>=0&&now-lastVehicleReading<3000&&TileStartup.waiting(LiveTileSource.dialFeed,primarySignals()))return;
@@ -1373,7 +1407,7 @@ final class PerformancePage {
                 languageRevision=HmiLanguage.revision();
                 title.set_text(PerformancePage.title(kind));
                 if(levelLabels!=null){
-                    String[] keys=kind==TEMPERATURE_SUMMARY?TEMPERATURE_ROW_LABELS:FUEL_ROW_LABELS;
+                    String[] keys=levelLabels(kind);
                     for(int i=0;i<keys.length;i++)levelLabels[i].set_text(TileText.text(keys[i]));
                 }
                 if(launchBestLabel!=null)launchBestLabel.set_text(TileText.text("tile.launch.best"));

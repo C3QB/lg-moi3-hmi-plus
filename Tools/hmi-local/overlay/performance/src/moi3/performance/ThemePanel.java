@@ -179,7 +179,7 @@ final class ThemePanel {
         if (canvas.get_height() != h) canvas.set_height(h);
         boolean instrumentFaceReady = applyInstrumentArtwork(instrumentFace, faceSize, faceX, faceY);
         if (instrumentFaceReady) {
-            ThemeRing.buildInstrumentFace(scene, data, palette, instrumentFace, faceX, faceY, faceSize);
+            ThemeRing.buildInstrumentFace(scene, data, palette, instrumentFace, faceX, faceY, faceSize, kind);
         } else if (face && instrumentArtwork == null) {
             ThemeRing.buildFace(scene, data, palette, TileTheme.WORDS, faceX, faceY, faceSize, TileThemeSettings.dialFace().insetRim);   // no fit: the dial is where the standard page has it
         } else {

@@ -26,7 +26,7 @@ final class LifecycleSoundSettings {
     static boolean owns(int kind){return kind==WELCOME||kind==GOODBYE;}
     private static String name(int kind){return kind==WELCOME?"welcome":"goodbye";}
     static String label(int kind){return TileText.text("sound.file."+name(kind));}
-    static String option(int index){return TileText.text(index==1?"sound.file.import":index==2?"sound.file.restore":"sound.file.keep");}
+    static String option(int index){return TileText.text(index==1?"sound.file.import":index==2?"sound.file.export":index==3?"sound.file.restore":"sound.file.keep");}
     static String value(int kind){
         String name=name(kind);
         Pending request=pending;
@@ -35,14 +35,15 @@ final class LifecycleSoundSettings {
         Properties record=status;
         String error=record.getProperty("error", "");
         if(name.equals(record.getProperty("kind"))&&!error.isEmpty())return TileText.text("sound.file.error."+error);
+        if(name.equals(record.getProperty("kind"))&&"exported".equals(record.getProperty("result")))return TileText.text("sound.file.result.exported");
         return TileText.text("sound.file.state."+record.getProperty(name,"unavailable"));
     }
     static boolean enabled(int kind){return pending==null&&!"unavailable".equals(status.getProperty(name(kind),"unavailable"));}
     static synchronized void select(int kind,int index){
-        if(!owns(kind)||index<1||index>2||!enabled(kind))return;
+        if(!owns(kind)||index<1||index>3||!enabled(kind))return;
         String name=name(kind);
         localError="";localKind="";
-        pending=new Pending(name,"sound-"+(index==1?"import":"restore")+"-"+name);
+        pending=new Pending(name,"sound-"+(index==1?"import":index==2?"export":"restore")+"-"+name);
     }
     private static synchronized void fail(Pending request,String error){
         if(pending!=request)return;

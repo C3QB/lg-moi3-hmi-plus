@@ -7,19 +7,34 @@
 #define CLUSTER_CONFIG_PATH "/tmp/moi3-aa-cluster/cluster.ini"
 #endif
 #endif
+#if CLUSTER_QUALITY_PROFILE
+#include "cluster_quality.h"
+#endif
 struct cluster_config { int hide_turn_card, content_safe_area, offset_x, offset_y;
     int content_inset_top, content_inset_bottom, stall_timeout_seconds;
     int restore_native_on_stop, log_level, frame_dump_enabled;
-    int margin_top, margin_bottom, margin_left, margin_right, preserve_aspect_ratio; };
+    int margin_top, margin_bottom, margin_left, margin_right, preserve_aspect_ratio;
+#if CLUSTER_QUALITY_PROFILE
+    struct cluster_quality quality;
+#endif
+};
 static inline struct cluster_config cluster_config_defaults(int hide) {
+#if CLUSTER_QUALITY_PROFILE
+    struct cluster_config c={hide,1,0,0,120,120,10,1,1,0,0,0,0,0,1,{720,30}};
+#else
     struct cluster_config c={hide,1,0,0,120,120,10,1,1,0,0,0,0,0,1};
+#endif
 #ifdef CLUSTER_CARPLAY_INPUT
     c.content_inset_top=c.content_inset_bottom=0;
 #endif
     return c;
 }
 static inline int cluster_config_valid(const struct cluster_config *c) {
-    return (unsigned)c->hide_turn_card<=1 && (unsigned)c->content_safe_area<=1 &&
+    return
+#if CLUSTER_QUALITY_PROFILE
+        cluster_quality_valid(c->quality) &&
+#endif
+        (unsigned)c->hide_turn_card<=1 && (unsigned)c->content_safe_area<=1 &&
         c->offset_x>=-160 && c->offset_x<=160 && c->offset_y>=-120 && c->offset_y<=120 &&
         (unsigned)c->content_inset_top<=240 && (unsigned)c->content_inset_bottom<=240 &&
         c->stall_timeout_seconds>=2 && c->stall_timeout_seconds<=120 &&

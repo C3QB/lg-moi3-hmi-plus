@@ -122,6 +122,10 @@ final class ThemeRing {
 
     /** Ring instruments use their own scales inside the optional standard dial artwork. */
     static void buildInstrumentFace(ThemeScene scene, ThemeData data, ThemePalette palette, DialFace face, float cx, float cy, float size) {
+        buildInstrumentFace(scene, data, palette, face, cx, cy, size, -1);
+    }
+
+    static void buildInstrumentFace(ThemeScene scene, ThemeData data, ThemePalette palette, DialFace face, float cx, float cy, float size, int kind) {
         scene.reset();
         scene.roles(palette);
         float k = size / FACE_REF;
@@ -139,6 +143,26 @@ final class ThemeRing {
                     faceFigure(data.cell(0).text, data.cell(0).unit, 22f * k, 42f * k, 90f * k, k),
                     22f * k, ThemeScene.CENTER, has ? ThemePalette.TEXT : FACE_UNIT, FACE_UNIT);
                 break;
+            case ThemeData.ALTITUDE:
+                faceAltitude(scene, data.cell(0), face.insetRim, cx, cy, k);
+                break;
+            case ThemeData.COMPASS:
+                // The rotating compass card and its marker fit inside the inner rim on dual-ring faces.
+                float compassScale = (face.insetRim ? 90f : 150f) / (RADIUS + 34f);
+                compass(scene, data, palette, cx, cy, k * compassScale);
+                break;
+            case ThemeData.SCALAR:
+                if (kind == VehicleReadings.FUEL) faceFuel(scene, data.cell(0), palette, face.insetRim, cx, cy, k);
+                else faceAngle(scene, data, palette, face.insetRim, cx, cy, k);
+                break;
+            case ThemeData.ROWS2:
+                if (kind != VehicleReadings.OIL_LEVEL || data.cellCount != 1)
+                    throw new IllegalArgumentException("Unsupported Ring level face " + kind);
+                faceFuel(scene, data.cell(0), palette, face.insetRim, cx, cy, k);
+                break;
+            case ThemeData.LAUNCH:
+                faceLaunch(scene, data, palette, face.insetRim, cx, cy, k);
+                break;
             case ThemeData.CLOCK:
                 faceClock(scene, data, palette, cx, cy, k);
                 break;
@@ -147,6 +171,39 @@ final class ThemeRing {
                 break;
             default:
                 throw new IllegalArgumentException("Unsupported Ring instrument face layout " + data.layout);
+        }
+    }
+
+    /** Altitude is an absolute reading without a fixed scale. */
+    private static void faceAltitude(ThemeScene scene, ThemeData.Cell cell, boolean inset, float cx, float cy, float k) {
+        float inner = (inset ? FACE_INSET : 135f) * k;
+        float unit = 28f * k;
+        scene.numberUnit(cell.text, cell.unit, cx, cy + 20f * k,
+            faceFigure(cell.text, cell.unit, unit, (inset ? 70f : 100f) * k, inner, k), unit,
+            ThemeScene.CENTER, ThemeKit.figureColor(cell), FACE_UNIT);
+    }
+
+    /** Steering, yaw and road-wheel angle retain their signed axis and direction. */
+    private static void faceAngle(ThemeScene scene, ThemeData data, ThemePalette palette, boolean inset, float cx, float cy, float k) {
+        ThemeData.Cell cell = data.cell(0);
+        float outer = FACE_OUTER * k, width = FACE_WIDTH * k, inner = outer - width;
+        faceRing(scene, cell, palette, cx, cy, outer - width / 2f, width, k, false, false);
+        for (int i = 0; i <= 18; i++) {
+            boolean major = i % 3 == 0;
+            scene.radial(cx, cy, ThemeKit.ringAngle(i / 18f), outer + 6f * k,
+                outer + (major ? 20f : 13f) * k, (major ? 3f : 2f) * k, ThemePalette.FAINT);
+        }
+        float unit = 28f * k;
+        scene.numberUnit(cell.text, cell.unit, cx, cy + 20f * k,
+            faceFigure(cell.text, cell.unit, unit, (inset ? 70f : 85f) * k, inset ? FACE_INSET * k : inner, k),
+            unit, ThemeScene.CENTER, ThemeKit.figureColor(cell), FACE_UNIT);
+        if (data.showScale && !cell.minText.isEmpty()) {
+            int color = ThemeKit.captionColor(cell.present());
+            float offset = (inset ? 42f : 65f) * k, base = cy + (inset ? 60f : 112f) * k;
+            float labelSize = (inset ? 20f : 22f) * k;
+            scene.text(cell.reversed ? cell.maxText : cell.minText, cx - offset, base, labelSize, ThemeScene.CENTER, color);
+            scene.text(cell.reversed ? cell.minText : cell.maxText, cx + offset, base, labelSize, ThemeScene.CENTER, color);
+            if (cell.signed) scene.text("0", cx, cy - 48f * k, 22f * k, ThemeScene.CENTER, color);
         }
     }
 
@@ -427,7 +484,7 @@ final class ThemeRing {
     /**
      * Four wheels in the car's layout (front row above rear row, left wheel left). Each quadrant has the label on top, a
      * ring on its left (pressure against the target) and, to the right of the ring, the figure with its unit and below it
-     * the target. The figure is as large as in Bars.
+     * the target. The temperature, when available, sits inside its wheel’s ring.
      */
     private static void tyres(ThemeScene scene, ThemeData data, ThemePalette palette, ThemeData.Words words, int width) {
         float usable = width - 2 * ThemeKit.SIDE, gap = 16f, quadrant = (usable - gap) / 2f;
@@ -439,6 +496,10 @@ final class ThemeRing {
             scene.text(c.label, x0, top + 20f, ThemeKit.fitSize(c.label, 22f, quadrant), ThemeScene.LEFT, ThemePalette.CAPTION);
             float cy = top + 34f + outer;
             ThemeKit.ring(scene, c, palette, x0 + outer, cy, r, stroke, false);
+            if (!c.tag.isEmpty()) {
+                float size = ThemeKit.fitSize(c.tag, 22f, 2 * r - stroke - 12f);
+                scene.text(c.tag, x0 + outer, cy + size * 0.35f, size, ThemeScene.CENTER, ThemePalette.TEXT);
+            }
             float x = x0 + 2 * outer + 14f, room = quadrant - 2 * outer - 14f;
             float unitWidth = c.unit.isEmpty() ? 0f : ThemeScene.width(c.unit, 24f) + 10f;
             float figure = ThemeKit.fitSize(c.text, 56f, room - unitWidth);
@@ -472,24 +533,31 @@ final class ThemeRing {
     }
 
     private static void compass(ThemeScene scene, ThemeData data, ThemePalette palette, ThemeData.Words words, int width) {
-        float cx = width / 2f;
+        compass(scene, data, palette, width / 2f, CY, 1f);
+    }
+
+    private static void compass(ThemeScene scene, ThemeData data, ThemePalette palette, float cx, float cy, float k) {
         boolean has = Double.isFinite(data.heading);
-        float turn = has ? (float) -data.heading : 0f;
-        scene.arc(cx, CY, RADIUS - 3f, RADIUS + 3f, 0f, 360f, ThemePalette.TRACK);
+        float turn = has ? (float) -data.heading : 0f, r = RADIUS * k;
+        scene.arc(cx, cy, r - 3f * k, r + 3f * k, 0f, 360f, ThemePalette.TRACK);
         for (int i = 0; i < 72; i++) {
             boolean big = i % 9 == 0, mid = i % 3 == 0;
-            scene.radial(cx, CY, turn + i * 5f, RADIUS - (big ? 26f : mid ? 18f : 12f), RADIUS - 4f, big ? 4f : 2f, big ? ThemePalette.TEXT : ThemePalette.FAINT);
+            scene.radial(cx, cy, turn + i * 5f, r - (big ? 26f : mid ? 18f : 12f) * k,
+                r - 4f * k, (big ? 4f : 2f) * k, big ? ThemePalette.TEXT : ThemePalette.FAINT);
         }
         // North: an accent triangle riding the ring, the fixed pointer at the top shows the heading. Without a heading there is
         // nothing to point at, so neither is drawn (no data, no marks).
         if (has) {
             double a = Math.toRadians(turn);
-            float s = (float) Math.sin(a), c = (float) -Math.cos(a), r0 = RADIUS + 12f, r1 = RADIUS + 34f;
-            scene.triangle(cx + r0 * s, CY + r0 * c, cx + r1 * s - 9f * c, CY + r1 * c + 9f * s, cx + r1 * s + 9f * c, CY + r1 * c - 9f * s, palette.accent);
-            scene.triangle(cx - 10f, CY - RADIUS - 30f, cx + 10f, CY - RADIUS - 30f, cx, CY - RADIUS - 12f, palette.light);
+            float s = (float) Math.sin(a), c = (float) -Math.cos(a), r0 = r + 12f * k, r1 = r + 34f * k;
+            scene.triangle(cx + r0 * s, cy + r0 * c, cx + r1 * s - 9f * k * c, cy + r1 * c + 9f * k * s,
+                cx + r1 * s + 9f * k * c, cy + r1 * c - 9f * k * s, palette.accent);
+            scene.triangle(cx - 10f * k, cy - r - 30f * k, cx + 10f * k, cy - r - 30f * k,
+                cx, cy - r - 12f * k, palette.light);
         }
-        scene.numberUnit(data.headingText, has ? "\u00b0" : "", cx, CY + 22f, 88f, 36f, ThemeScene.CENTER, has ? ThemePalette.TEXT : ThemePalette.CAPTION, ThemePalette.CAPTION);
-        if (has) scene.text(data.headingWord, cx, CY + 68f, 30f, ThemeScene.CENTER, palette.light);
+        scene.numberUnit(data.headingText, has ? "\u00b0" : "", cx, cy + 22f * k, 88f * k, 36f * k,
+            ThemeScene.CENTER, has ? ThemePalette.TEXT : ThemePalette.CAPTION, ThemePalette.CAPTION);
+        if (has) scene.text(data.headingWord, cx, cy + 68f * k, 30f * k, ThemeScene.CENTER, palette.light);
     }
 
     private static void altitude(ThemeScene scene, ThemeData data, ThemePalette palette, ThemeData.Words words, int width) {
@@ -589,5 +657,35 @@ final class ThemeRing {
         float left = cx - (labelWidth + gap + valueWidth) / 2f;
         scene.text(best.label, left, CY + 142f, label, ThemeScene.LEFT, ThemePalette.CAPTION);
         scene.numberUnit(best.text, best.unit, left + labelWidth + gap, CY + 142f, size, 22f, ThemeScene.LEFT, best.text.equals("--") ? ThemePalette.CAPTION : ThemePalette.TEXT, ThemePalette.CAPTION);
+    }
+
+    /** A single fuel gauge uses the same selected face as the other Ring instruments. */
+    private static void faceFuel(ThemeScene scene, ThemeData.Cell cell, ThemePalette palette, boolean inset, float cx, float cy, float k) {
+        float width = FACE_WIDTH * k;
+        faceRing(scene, cell, palette, cx, cy, (FACE_OUTER - FACE_WIDTH / 2f) * k, width, k, false, false);
+        float room = (inset ? 88f : 104f) * k, unit = 26f * k;
+        scene.numberUnit(cell.text, cell.unit, cx, cy + 18f * k,
+            faceFigure(cell.text, cell.unit, unit, 80f * k, room, k), unit, ThemeScene.CENTER,
+            cell.present() ? ThemePalette.TEXT : FACE_UNIT, FACE_UNIT);
+        if (!cell.tag.isEmpty()) scene.text(cell.tag, cx, cy + 65f * k,
+            faceFit(cell.tag, 22f * k, 165f * k, k), ThemeScene.CENTER, FACE_MAX);
+    }
+
+    /** Launch time, state and session best remain inside the printed selected dial face. */
+    private static void faceLaunch(ThemeScene scene, ThemeData data, ThemePalette palette, boolean inset, float cx, float cy, float k) {
+        ThemeData.Cell run = data.cell(0), best = data.cell(1);
+        float width = FACE_WIDTH * k;
+        faceRing(scene, run, palette, cx, cy, (FACE_OUTER - FACE_WIDTH / 2f) * k, width, k, false, false);
+        float room = (inset ? 88f : 104f) * k, unit = 25f * k;
+        scene.numberUnit(run.text, run.unit, cx, cy + 17f * k,
+            faceFigure(run.text, run.unit, unit, 78f * k, room, k), unit, ThemeScene.CENTER,
+            run.text.equals("--") ? FACE_UNIT : ThemePalette.TEXT, FACE_UNIT);
+        if (!run.tag.isEmpty()) scene.text(run.tag, cx, cy + 65f * k,
+            faceFit(run.tag, 21f * k, 165f * k, k), ThemeScene.CENTER,
+            run.tagColor != 0 ? run.tagColor : FACE_MAX);
+        scene.text(run.minText, cx - 111f * k, cy + 139f * k, 22f * k, ThemeScene.CENTER, FACE_MAX);
+        scene.text(run.maxText, cx + 111f * k, cy + 139f * k, 22f * k, ThemeScene.CENTER, FACE_MAX);
+        String bestLine = best.label + " " + best.text + (best.unit.isEmpty() ? "" : " " + best.unit);
+        scene.text(bestLine, cx, cy + 139f * k, faceFit(bestLine, 21f * k, 170f * k, k), ThemeScene.CENTER, FACE_MAX);
     }
 }

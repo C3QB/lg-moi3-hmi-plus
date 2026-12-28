@@ -346,7 +346,7 @@ Open **System settings → HMI+ → Navigation & maps** while parked. Set **Clus
 
 ### Android Auto settings
 
-Select **Android Auto** for the cluster, then open **Android Auto settings**. The navigation app supplies a second map while the main screen stays available for Android Auto. Turn guidance, arrival time and remaining distance depend on the app.
+Select **Android Auto** for the cluster, then open **Android Auto settings**. The navigation app supplies a second map while the main screen stays available for Android Auto. Turn guidance, arrival time and remaining distance depend on the app. USB99 renders the map on the head unit and sends it through the factory cluster encoder.
 
 **Frame rate (restart AA)** sets the refresh rate of the 720p cluster map. Start with **30 fps**. If the head unit struggles to keep up, try **20 fps** or **10 fps**, then disconnect and reconnect Android Auto.
 
@@ -392,7 +392,9 @@ Position and margin changes apply live. For settings marked **restart AA**, disc
 
 ### CarPlay cluster map
 
-Before connecting your iPhone, choose **Apple CarPlay** for the cluster, the Home tile or both. Connect the phone and start a route in Apple Maps. To switch either screen back, choose **Native Navigation** for that screen.
+USB99 passed a parked-vehicle retest on **MU1989**. CarPlay requires a matching stock receiver set.
+
+Before connecting your iPhone, choose **Apple CarPlay** for the cluster, the Home tile or both. Connect the phone and start a route in Apple Maps. To switch either screen back, choose **Native Navigation** for that screen. If the Home CarPlay feed stops updating, the tile returns to the native map until the feed resumes.
 
 With Apple CarPlay selected for the cluster, open **Apple CarPlay settings**. The following controls affect the digital cockpit. The navigation app determines which requests it can display.
 
@@ -521,7 +523,7 @@ Open **System settings → HMI+ → Customization → Skin resources**. Use **Se
 
 HMI+ uses the language selected in **System settings → Language**. HMI+ supports **14 languages** — Bulgarian, Croatian, Danish, Dutch, English, French, German, Italian, Polish, Portuguese, Romanian, Russian, Spanish and Ukrainian.
 
-If a translation is unavailable, HMI+ displays the text in English.
+If a translation is unavailable, HMI+ displays the text in English. In USB99 this includes some Ukrainian navigation and CarPlay labels.
 
 ## Vehicle support and compatibility
 

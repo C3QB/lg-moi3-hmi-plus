@@ -87,7 +87,10 @@ final class ThemeReadings {
             case ThemeData.SCALAR: scalar(kind, feed, data); return true;
             case ThemeData.TEMPERATURE: temperature(kind, data, words, palette); return true;
             case ThemeData.ROWS3: temperatures(data, words, palette); return true;
-            case ThemeData.ROWS2: levels(feed, data, words); return true;
+            case ThemeData.ROWS2:
+                if(kind==VehicleReadings.FUEL)levels(feed,data,words);
+                else vehicleLevels(kind,feed,data,words);
+                return true;
             case ThemeData.TYRES: tyres(data, words); return true;
             case ThemeData.GMETER: gmeter(feed, data, state, now); return true;
             case ThemeData.COMPASS: compass(feed, data); return true;
@@ -121,19 +124,19 @@ final class ThemeReadings {
         data.begin(ThemeData.SCALAR, 1);
         ThemeData.Cell cell = data.cell(0);
         if (kind == 7 || kind == 9 || kind == 11) {
-            boolean horsepower=kind==9&&TileThemeSettings.powerInHorsepower();
-            DialTileReadings reading = DialTileReadings.read(feed, kind, true, horsepower);
+            String powerUnit=TileThemeSettings.powerUnit();
+            DialTileReadings reading = DialTileReadings.read(feed, kind, true, powerUnit);
             boolean usable = reading.valid && (kind != 11 || Math.abs(reading.value) <= 800);
             cell.value = usable ? reading.value : Double.NaN;
             cell.text = usable ? reading.text : "--";
             cell.unit = reading.unit.equals("degree") ? "\u00b0" : reading.unit;
             cell.min = kind == 11 ? -800 : 0;
-            cell.max = kind == 7 ? DisplayUnits.pressure(3, "bar", reading.unit) : kind == 9 ? DialTileReadings.powerAxisMax(horsepower) : 800;
+            cell.max = kind == 7 ? DisplayUnits.pressure(3, "bar", reading.unit) : kind == 9 ? DialTileReadings.powerAxisMax(powerUnit) : 800;
             cell.signed = kind == 11;
             cell.reversed = kind == 11;
             // The standard pressure scale is labelled 0..3 in whatever unit is shown.
         } else {
-            VehicleReadings.Dial dial = VehicleReadings.dial(feed, kind, TileThemeSettings.powerInHorsepower());
+            VehicleReadings.Dial dial = VehicleReadings.dial(feed, kind, TileThemeSettings.powerUnit());
             cell.value = dial.valid ? dial.value : Double.NaN;
             cell.text = dial.valid ? dial.text : "--";
             String unit = dial.valid ? dial.unit : "";
@@ -320,6 +323,24 @@ final class ThemeReadings {
         }
     }
 
+    private static void vehicleLevels(int kind, Map<?, ?> feed, ThemeData data, ThemeData.Words words) {
+        VehicleReadings.Dial[] rows = VehicleReadings.levels(feed, kind);
+        String[] labels = PerformancePage.levelLabels(kind);
+        data.begin(ThemeData.ROWS2, rows.length);
+        for (int i = 0; i < rows.length; i++) {
+            VehicleReadings.Dial row = rows[i];
+            ThemeData.Cell cell = data.cell(i);
+            cell.label = ThemeKit.up(words, labels[i]);
+            cell.text = row.text;
+            cell.unit = row.valid ? row.unit : "";
+            cell.value = row.valid ? row.value : Double.NaN;
+            cell.min = row.axisMin;
+            cell.max = row.axisMax;
+            ThemeKit.normal(cell);
+        }
+        if (kind == VehicleReadings.RANGE) data.footer = VehicleReadings.rangeScale(rows);
+    }
+
     private static void tyres(ThemeData data, ThemeData.Words words) {
         data.begin(ThemeData.TYRES, 4);
         PerformanceValues values = PerformancePage.values;
@@ -337,6 +358,7 @@ final class ThemeReadings {
             boolean known = Double.isFinite(goal) && goal > 0 && !"--".equals(measured);
             cell.unit = "--".equals(measured) ? "" : values.tyreUnit(i);
             cell.note = known ? targetNote(target) : "";
+            cell.tag = values.tyreTemperature(i);
             if (values.tyrePressureWarning(i)) cell.color = ThemePalette.WARN;
             ThemeKit.normal(cell);
         }

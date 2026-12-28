@@ -27,7 +27,7 @@ import java.util.Set;
 
 /** Factory settings rows for the optional Expert model. View and list own the widget lifecycle. */
 public final class NativeExpertMenu {
-    private static final int ACTION=-1,CHOICE=-2,OPTION=-3;
+    private static final int ACTION=-1,CHOICE=-2,OPTION=-3,GROUP_CHOICE=-4,GROUP_OPTION=-5;
 
     public interface Model {
         void open(String group);
@@ -47,57 +47,89 @@ public final class NativeExpertMenu {
         int sliderMax();
         int sliderValue(int index);
         void draftSlider(int index,int value);
+        default void pollEntries() { }
+        default void visibleRows(int[] rows) { }
     }
 
     public static final class Entry {
         final String label,value;
-        final boolean enabled,selected;
+        final boolean enabled,selected,readOnly;
 
         public Entry(String label,String value,boolean enabled,boolean selected) {
+            this(label,value,enabled,selected,false);
+        }
+        public Entry(String label,String value,boolean enabled,boolean selected,boolean readOnly) {
             this.label=label;
             this.value=value;
             this.enabled=enabled;
             this.selected=selected;
+            this.readOnly=readOnly;
         }
     }
 
-    private final Model model;
+    private Model model;
+    private final Model expert;
+    private final NativeMonitorMenu monitor;
     private final AbstractTemplateList list;
     private final WidgetModel donor;
     private final WidgetModel optionDonor;
+    private final WidgetModel groupOptionDonor;
     private final SliderModel sliderStyle;
     private final Set<Row> rows=Collections.newSetFromMap(new IdentityHashMap<Row,Boolean>());
     private final List<Row> masters=new ArrayList<>();
     final DropDownModel popup;
+    final DropDownModel groupPopup;
     private final Row actions,choice,options;
+    private final Row groupChoice,groupOptions;
     private boolean visible;
+    private boolean returnToExpert;
     private int revision=-1;
 
-    NativeExpertMenu(Model model,AbstractTemplateList list,WidgetModel donor,DropDownModel nativePopup,WidgetCloneFactory clones) {
-        this.model=model;
+    NativeExpertMenu(Model expert,NativeMonitorMenu monitor,AbstractTemplateList list,WidgetModel donor,DropDownModel nativePopup,WidgetCloneFactory clones) {
+        this.expert=expert;
+        this.monitor=monitor;
+        this.model=expert==null?monitor:expert;
         this.list=list;
         this.donor=donor;
         sliderStyle=ClusterPixelControl.factorySlider();
         popup=(DropDownModel)NativeSettingsWidgets.copy(nativePopup,null,Collections.<WidgetModel,WidgetModel>emptyMap(),"HMIPlus_Expert_DropDown");
-        AbstractTemplateList optionList=(AbstractTemplateList)popup.get_dropDownListRef();
-        List<WidgetModel> optionTree=new ArrayList<>(Arrays.asList(optionList.getChildren()));
-        int optionIndex=-1;
-        for(int i=0;i<optionTree.size();i++)if(optionTree.get(i) instanceof ListItemModel){optionIndex=i;break;}
-        if(optionIndex<0)throw new IllegalStateException("Expert choice option template unavailable");
-        optionDonor=optionTree.get(optionIndex);
+        groupPopup=monitor==null?null:(DropDownModel)NativeSettingsWidgets.copy(nativePopup,null,Collections.<WidgetModel,WidgetModel>emptyMap(),"HMIPlus_DataMonitor_Group_DropDown");
+        if(groupPopup!=null){
+            int width=Math.max(groupPopup.get_width(),Math.min(1410,list.get_width()));
+            groupPopup.set_x(groupPopup.get_x()+groupPopup.get_width()-width);
+            groupPopup.set_width(width);
+            groupPopup.get_dropDownListRef().set_width(width);
+        }
+        optionDonor=optionTemplate(popup);
+        groupOptionDonor=groupPopup==null?null:optionTemplate(groupPopup);
         options=make(OPTION);
-        options.set_limitation(-1);
-        optionTree.set(optionIndex,options);
-        optionList.setWidgetCloneFactory(clones);
-        optionList.setListItemTransfer(TileSettingsPanel.authoredTransfer(null));
-        optionList.setChildren(optionTree.toArray(new WidgetModel[0]));
+        installOptions(popup,optionDonor,options,clones);
+        groupOptions=groupPopup==null?null:make(GROUP_OPTION);
+        if(groupOptions!=null)installOptions(groupPopup,groupOptionDonor,groupOptions,clones);
         for(int channel=0;channel<3;channel++)masters.add(make(channel));
         choice=make(CHOICE);
         masters.add(choice);
+        groupChoice=groupPopup==null?null:make(GROUP_CHOICE);
+        if(groupChoice!=null)masters.add(groupChoice);
         actions=make(ACTION);
         actions.set_limitation(-1);
         masters.add(actions);
         for(Row row:masters)row.set_availableInVariant(false);
+    }
+
+    private static WidgetModel optionTemplate(DropDownModel popup){
+        for(WidgetModel child:popup.get_dropDownListRef().getChildren())if(child instanceof ListItemModel)return child;
+        throw new IllegalStateException("Settings choice option template unavailable");
+    }
+
+    private static void installOptions(DropDownModel popup,WidgetModel template,Row options,WidgetCloneFactory clones){
+        AbstractTemplateList list=(AbstractTemplateList)popup.get_dropDownListRef();
+        List<WidgetModel> children=new ArrayList<>(Arrays.asList(list.getChildren()));
+        options.set_limitation(-1);
+        children.set(children.indexOf(template),options);
+        list.setWidgetCloneFactory(clones);
+        list.setListItemTransfer(TileSettingsPanel.authoredTransfer(null));
+        list.setChildren(children.toArray(new WidgetModel[0]));
     }
 
     void addTo(List<WidgetModel> children) {
@@ -108,50 +140,96 @@ public final class NativeExpertMenu {
         }else children.addAll(masters);
     }
 
-    void open(String group){visible=true;model.open(group);}
+    boolean open(String group){
+        Model next=NativeMonitorMenu.GROUP.equals(group)?monitor:expert;
+        if(next==null)return false;
+        boolean fromExpert=visible&&model==expert&&next==monitor;
+        if(visible)close();
+        returnToExpert=fromExpert;
+        model=next;visible=true;model.open(group);return true;
+    }
 
     void close() {
         if(!visible)return;
         visible=false;
+        returnToExpert=false;
         model.close();
         for(Row row:masters)row.set_availableInVariant(false);
         revision=-1;
     }
 
-    boolean back(){return model.back();}
+    boolean hasMonitor(){return monitor!=null;}
+    boolean back(){
+        if(model.back())return true;
+        return returnToExpert&&open("");
+    }
     String title(){return model.title();}
 
     void sync() {
         if(!visible)return;
+        model.pollEntries();
         if(revision!=model.revision()) {
             revision=model.revision();
             actions.setListItemControl(new LocalListItemControl(model.rowCount()));
             options.setListItemControl(new LocalListItemControl(model.choiceCount()));
             choice.set_availableInVariant(model.choiceCount()>0);
-            for(Row row:masters)if(row.channel!=CHOICE)row.set_availableInVariant(row.channel<model.sliderCount());
+            if(groupChoice!=null){
+                int count=model==monitor?monitor.groupChoiceCount():0;
+                groupOptions.setListItemControl(new LocalListItemControl(count));
+                groupChoice.set_availableInVariant(count>0);
+            }
+            for(Row row:masters)if(row.channel!=CHOICE&&row.channel!=GROUP_CHOICE)row.set_availableInVariant(row.channel<model.sliderCount());
             list.invalidateList();
             list.setValue(0);
         }
         for(Row row:new ArrayList<>(rows))row.sync(row.index);
+        if(model==monitor){
+            List<Integer> indices=new ArrayList<>();
+            if(list.is_visible())for(int index=Math.max(0,list.getFirstVisibleIndex());index<=list.getLastVisibleIndex();index++){
+                if(list.getItemMaster(index)!=actions)continue;
+                ListItemModel item=list.getItem(index);
+                if(item instanceof Row)indices.add(((Row)item).index);
+            }
+            int[] visible=new int[indices.size()];
+            for(int i=0;i<visible.length;i++)visible[i]=indices.get(i);
+            model.visibleRows(visible);
+        }
     }
 
     void dispose(){for(Row row:new ArrayList<>(rows))row.dispose();}
 
     private Row make(int channel) {
         Row row=new Row(this,channel);
-        if(channel==OPTION) {
-            NativeSettingsWidgets.copy(optionDonor,row,Collections.<WidgetModel,WidgetModel>emptyMap(),"HMIPlus_Expert_Option");
+        if(channel==OPTION||channel==GROUP_OPTION) {
+            NativeSettingsWidgets.copy(channel==OPTION?optionDonor:groupOptionDonor,row,Collections.<WidgetModel,WidgetModel>emptyMap(),channel==OPTION?"HMIPlus_Expert_Option":"HMIPlus_DataMonitor_Group_Option");
             row.button=(AbstractButtonModel)NativeSettingsWidgets.find(row,"Button");
             row.text=(TextAreaModel)NativeSettingsWidgets.find(row,"Label");
+            if(channel==GROUP_OPTION){
+                int width=groupPopup.get_width();
+                row.set_width(width);row.button.set_width(width);
+                WidgetModel background=NativeSettingsWidgets.find(row,"Background");
+                if(background!=null)background.set_width(width);
+                row.text.set_width(width-row.text.get_x()-45);
+                row.text.set_lineBreakMode(TextAreaModel.LINEBREAKMODE_CHARACTER_ON_TRUNCATION);
+                row.text.set_shorten(false);
+            }
         }else {
-            if(channel==CHOICE) {
+            if(channel==CHOICE||channel==GROUP_CHOICE) {
                 WidgetModel originalPopup=((de.vw.mib.widgets.models.DropDownButtonModel)NativeSettingsWidgets.find(donor,"DropDownButton")).get_dropDownRef();
-                NativeSettingsWidgets.copy(donor,row,Collections.singletonMap(originalPopup,(WidgetModel)popup),"HMIPlus_Expert_Choice");
+                NativeSettingsWidgets.copy(donor,row,Collections.singletonMap(originalPopup,(WidgetModel)(channel==CHOICE?popup:groupPopup)),channel==CHOICE?"HMIPlus_Expert_Choice":"HMIPlus_DataMonitor_Group_Choice");
             }else NativeSettingsWidgets.copyAction(donor,row,channel==ACTION?"HMIPlus_Expert_Action":"HMIPlus_Expert_Slider_"+channel);
             row.button=(AbstractButtonModel)NativeSettingsWidgets.find(row,"DropDownButton");
             row.text=(TextAreaModel)NativeSettingsWidgets.find(row,"TextLabel");
             row.value=(TextAreaModel)NativeSettingsWidgets.find(row,"CurrentBrightness");
-            if(channel!=CHOICE) {
+            if(channel==GROUP_CHOICE){
+                int width=row.get_width();
+                int valueStart=width/6;
+                row.text.set_width(valueStart-24);
+                row.value.set_x(valueStart);
+                row.value.set_width(width-valueStart-60);
+                row.value.set_lineBreakMode(TextAreaModel.LINEBREAKMODE_CHARACTER_ON_TRUNCATION);
+                row.value.set_shorten(false);
+            }else if(channel!=CHOICE) {
                 WidgetModel arrow=NativeSettingsWidgets.find(row,"ArrowGlowContainer");
                 if(arrow!=null)arrow.set_visible(false);
                 int width=row.get_width();
@@ -162,6 +240,16 @@ public final class NativeExpertMenu {
             if(channel>=0)row.makeSlider(sliderStyle);
         }
         row.set_targetId(-1900-channel);
+        row.normalHeight=row.get_height();
+        row.buttonHeight=row.button.get_height();
+        if(row.value!=null){
+            row.valueHeight=row.value.get_height();
+            row.valueY=row.value.get_y();
+            row.valueLineBreak=row.value.get_lineBreakMode();
+            row.valueShorten=row.value.is_shorten();
+            row.valueResize=row.value.get_dynamicResizeDirection();
+            row.valueDynamicSize=row.value.get_dynamicSize();
+        }
         row.setListItemControl(new LocalListItemControl(1));
         rows.add(row);
         return row;
@@ -175,6 +263,8 @@ public final class NativeExpertMenu {
         TextAreaModel text,value;
         Slider slider;
         boolean syncing;
+        int normalHeight,buttonHeight,valueHeight,valueY,valueLineBreak,valueResize,valueDynamicSize;
+        boolean valueShorten,monitorLayout;
 
         Row(NativeExpertMenu menu,int channel){this.menu=menu;this.channel=channel;}
 
@@ -202,16 +292,37 @@ public final class NativeExpertMenu {
             }else if(channel==OPTION) {
                 if(index<0||index>=menu.model.choiceCount())return false;
                 entry=menu.model.option(index);
+            }else if(channel==GROUP_CHOICE) {
+                if(menu.model!=menu.monitor||menu.monitor.groupChoiceCount()==0)return false;
+                entry=menu.monitor.groupChoice();
+            }else if(channel==GROUP_OPTION) {
+                if(menu.model!=menu.monitor||index<0||index>=menu.monitor.groupChoiceCount())return false;
+                entry=menu.monitor.groupOption(index);
             }else {
                 if(channel>=menu.model.sliderCount())return false;
                 entry=menu.model.slider(channel);
             }
+            boolean detail=(channel==ACTION||channel==GROUP_CHOICE)&&menu.model==menu.monitor&&
+                    (entry.value.length()>32||entry.value.indexOf('\n')>=0);
+            if(detail!=monitorLayout&&value!=null){
+                monitorLayout=detail;
+                value.set_lineBreakMode(detail?TextAreaModel.LINEBREAKMODE_CHARACTER_ON_TRUNCATION:valueLineBreak);
+                value.set_shorten(detail?false:valueShorten);
+                value.set_dynamicResizeDirection(detail?TextAreaModel.DYNAMICRESIZEDIRECTION_VERTICAL:valueResize);
+                value.set_dynamicSize(detail?1_000_000:valueDynamicSize);
+                if(!detail){value.set_height(valueHeight);value.set_y(valueY);button.set_height(buttonHeight);set_height(normalHeight);}
+            }
             text.set_text(entry.label);
             if(value!=null)value.set_text(entry.value);
-            set_alpha(entry.enabled?255:125);
+            if(detail&&value!=null){
+                int height=Math.max(normalHeight,value.get_height()+16);
+                if(get_height()!=height){button.set_height(Math.max(buttonHeight,height));set_height(height);}
+                value.set_y(Math.max(valueY,(height-value.get_height())/2));
+            }
+            set_alpha(entry.enabled||entry.readOnly?255:125);
             if(channel<0) {
                 button.set_interactive(entry.enabled);
-                if(channel!=CHOICE)button.set_activated(entry.selected);
+                if(channel!=CHOICE&&channel!=GROUP_CHOICE)button.set_activated(entry.selected);
             }else {
                 syncing=true;
                 try {
@@ -283,6 +394,7 @@ public final class NativeExpertMenu {
                 if(!menu.visible||menu.revision!=menu.model.revision()||!"released".equals(event)||!is_visible()||!button.is_interactive())return;
                 if(channel==ACTION)menu.model.activate(index);
                 else if(channel==OPTION)menu.model.chooseDraft(index);
+                else if(channel==GROUP_OPTION&&menu.model==menu.monitor)menu.monitor.chooseGroup(index);
             }
         };
 

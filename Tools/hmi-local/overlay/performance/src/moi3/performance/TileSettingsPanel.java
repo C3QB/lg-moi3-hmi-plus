@@ -5,6 +5,7 @@ import moi3.i18n.HmiLanguage;
 import de.vw.mib.datapool.LocalListItemControl;
 import de.vw.mib.graphics.Graphics3D;
 import de.vw.mib.graphics.Rectangle;
+import de.vw.mib.skin.SkinImagePool;
 import de.vw.mib.widgets.AbstractTemplateList;
 import de.vw.mib.widgets.Button;
 import de.vw.mib.widgets.ListItem;
@@ -42,22 +43,35 @@ final class TileSettingsPanel {
         rows[pages.length]=RESET_TILES;
         return rows;
     }
-    private static boolean toggle(int kind){return kind==VALUES||kind==MINMAX||kind==HIDE_TITLES||ClusterMapSettings.isBoolean(kind)||TilePageVisibility.owns(kind)||VehicleSettings.owns(kind)&&!VehicleSettings.information(kind)&&!LifecycleSoundSettings.owns(kind);}
+    private static boolean toggle(int kind){return kind==VALUES||kind==MINMAX||kind==HIDE_TITLES||ClusterMapSettings.isBoolean(kind)||CarplaySettings.isBoolean(kind)||TilePageVisibility.owns(kind)||VehicleSettings.owns(kind)&&!VehicleSettings.information(kind)&&!LifecycleSoundSettings.owns(kind);}
+    private static boolean navigationPage(int kind){return kind==ClusterMapSettings.AA_SETTINGS||kind==CarplaySettings.PAGE||kind==CarplaySettings.SAFE_AREA;}
+    private static boolean settingsEnabled(int kind){
+        if(ToolboxSettings.owns(kind))return ToolboxSettings.enabled(kind);
+        if(CarplaySettings.owns(kind))return CarplaySettings.enabled(kind);
+        return ClusterMapSettings.enabled(kind);
+    }
     private static int subjectPage(int kind) {
         for(int i=0;i<TILE_SUBJECTS.length;i++)if(TILE_SUBJECTS[i]==kind)return FIRST_TILE_SUBPAGE+i;
         return -1;
     }
     private static boolean tileSubpage(int page){return page>=FIRST_TILE_SUBPAGE&&page<FIRST_TILE_SUBPAGE+TILE_SUBJECTS.length;}
-    private static String pageTitle(int page){return tileSubpage(page)?label(TILE_SUBJECTS[page-FIRST_TILE_SUBPAGE]):HmiPlusSettings.title(page);}
+    private static String pageTitle(int page){
+        if(page==ClusterSettingsNavigation.AA_PAGE)return label(ClusterMapSettings.AA_SETTINGS);
+        if(page==ClusterSettingsNavigation.CARPLAY_PAGE)return label(CarplaySettings.PAGE);
+        if(page==ClusterSettingsNavigation.CARPLAY_SAFE_AREA_PAGE)return label(CarplaySettings.SAFE_AREA);
+        return tileSubpage(page)?label(TILE_SUBJECTS[page-FIRST_TILE_SUBPAGE]):HmiPlusSettings.title(page);
+    }
     private static boolean readOnly(int kind){return VehicleSettings.information(kind)||HmiPlusSettings.creditInformation(kind)||ToolboxSettings.information(kind);}
     private static int choiceCount(int kind){
         if(AssetTransferSettings.isSelector(kind))return AssetTransferSettings.skinCount();
         if(AssetTransferSettings.owns(kind))return 1;
-        if(LifecycleSoundSettings.owns(kind))return 3;
+        if(LifecycleSoundSettings.owns(kind))return 4;
+        if(CarplaySettings.owns(kind))return CarplaySettings.count(kind);
         if(kind==SCOPE_FIRST||kind==SCOPE_SECOND)return SignalScopePage.signalCount();
         if(kind==SCOPE_WINDOW)return TileThemeSettings.SCOPE_WINDOWS.length;
         if(kind==PHOTO_TIMER)return TileThemeSettings.PICTURE_SECONDS.length;
-        if(kind==RESET_TILES||kind==SHIFT_SPEED||kind==LAUNCH_SPEED||kind==POWER_UNIT)return 2;
+        if(kind==POWER_UNIT)return TileThemeSettings.POWER_UNITS.length;
+        if(kind==RESET_TILES||kind==SHIFT_SPEED||kind==LAUNCH_SPEED)return 2;
         return ToolboxSettings.owns(kind)?1:ClusterMapSettings.owns(kind)?ClusterMapSettings.count(kind):choices(kind).length;
     }
     private static String choiceLabel(int kind,int index){
@@ -65,6 +79,7 @@ final class TileSettingsPanel {
         if(AssetTransferSettings.owns(kind))return AssetTransferSettings.value(kind);
         if(LifecycleSoundSettings.owns(kind))return LifecycleSoundSettings.option(index);
         if(ToolboxSettings.owns(kind))return ToolboxSettings.value(kind);
+        if(CarplaySettings.owns(kind))return CarplaySettings.option(kind,index);
         if(ClusterMapSettings.owns(kind))return ClusterMapSettings.option(kind,index);
         if(kind==SCOPE_FIRST||kind==SCOPE_SECOND)return SignalScopePage.signalLabel(index);
         if(kind==SCOPE_WINDOW)return TileText.format("scope.duration",TileThemeSettings.SCOPE_WINDOWS[index]);
@@ -72,7 +87,7 @@ final class TileSettingsPanel {
         if(kind==RESET_TILES)return TileText.text(index==0?"tiles.reset.cancel":"tiles.reset.confirm");
         if(kind==SHIFT_SPEED)return TileText.text(index==0?"tile.page.realSpeed":"tile.page.clusterSpeed");
         if(kind==LAUNCH_SPEED)return TileText.text(index==0?"tile.page.realSpeed":"tiles.clusterSpeed");
-        if(kind==POWER_UNIT)return index==0?"kW":TileText.text("tiles.powerUnit.horsepower");
+        if(kind==POWER_UNIT)return index==0?"kW":TileText.text(index==1?"tiles.powerUnit.horsepower":"tiles.powerUnit.metricHorsepower");
         if(kind==DIAL)return choices(kind)[index];
         if(kind==TILE_THEME)return TileText.text("tiles.theme."+index);
         if(kind==STATE_COLOURS)return TileText.text("tiles.stateColours."+index);
@@ -110,7 +125,8 @@ final class TileSettingsPanel {
             else nativeFactory.destroyWidgetCloneable(item);
         }
     }
-    static void install(ViewModel view) {
+    static void install(ViewModel view) {install(view,null);}
+    static void install(ViewModel view,SkinImagePool skinImages) {
         if(stateOf(view)!=null)throw new IllegalStateException("Settings tree already installed");
         WidgetModel toggle=NativeSettingsWidgets.find(view,"ProximityOnOff"),choice=NativeSettingsWidgets.find(view,"BrightnessDD"),popup=NativeSettingsWidgets.find(view,"DropDownBrightness");
         if(!(toggle instanceof ListItemModel)||!(choice instanceof ListItemModel)||!(popup instanceof DropDownModel)
@@ -119,12 +135,18 @@ final class TileSettingsPanel {
         AbstractTemplateList list=(AbstractTemplateList)toggle.getParent();
         if(!(list.getWidgetCloneFactory() instanceof AuthoredFactory))throw new IllegalStateException("Initial clone-factory hook missing; native screen kept");
         ClusterMapSettings.reload();
-        State state=new State(view,list,(ContainerModel)popup.getParent(),toggle,choice,(DropDownModel)popup);
+        CarplaySettings.reload();
+        State state=new State(view,list,(ContainerModel)popup.getParent(),toggle,choice,(DropDownModel)popup,skinImages);
         // Construct off-tree. A missing template/property never leaves a partially installed screen.
         for(int kind:activeKinds()){Row row=state.make(kind,false);row.set_availableInVariant(false);state.masters.add(row);}
         for(int kind:ClusterMapSettings.kinds()){
             Row row=state.make(kind,false);row.set_availableInVariant(false);state.masters.add(row);
-            if(kind==MapSourceSettings.CLUSTER){Row source=state.make(MapSourceSettings.TILE,false);source.set_availableInVariant(false);state.masters.add(source);}
+        }
+        for(int kind:new int[]{MapSourceSettings.CLUSTER,MapSourceSettings.TILE,ClusterMapSettings.AA_SETTINGS,CarplaySettings.PAGE}){
+            Row row=state.make(kind,false);row.set_availableInVariant(false);state.masters.add(row);
+        }
+        for(int kind:CarplaySettings.kinds()){
+            Row row=state.make(kind,false);row.set_availableInVariant(false);state.masters.add(row);
         }
         for(int kind:ToolboxSettings.kinds()){Row row=state.make(kind,false);row.set_availableInVariant(false);state.masters.add(row);}
         for(int kind:HmiPlusSettings.kinds()){Row row=state.make(kind,false);row.set_availableInVariant(false);state.masters.add(row);}
@@ -174,7 +196,7 @@ final class TileSettingsPanel {
         if(state.languageRevision!=HmiLanguage.revision())state.refresh();
         state.syncUpdateOverlay();
     }
-    static void deactivated(ViewModel view){State state=stateOf(view);if(state!=null){state.active=false;if(state.expertMenu!=null)state.expertMenu.close();}}
+    static void deactivated(ViewModel view){State state=stateOf(view);if(state!=null){state.active=false;state.closeSignalTest();if(state.expertMenu!=null)state.expertMenu.close();}}
     static void deinitialized(ViewModel view){State state=stateOf(view);if(state!=null){state.live=false;state.showPage(ClusterSettingsNavigation.SCREEN);}}
     static void rollback(ViewModel view) {
         State state=stateOf(view);if(state==null)return;
@@ -186,18 +208,21 @@ final class TileSettingsPanel {
         for(Row row:new ArrayList<Row>(state.rows))row.dispose();STATES.remove(state.list);
         // Generated teardown detaches the factory. Replacing it here would create/validate a LUT outside init.
     }
-    static void tick(){NavTileMapBinding.tick();StartStopSettings.tick();for(State state:new ArrayList<State>(STATES.values()))if(state.live){
+    static void tick(){NavTileMapBinding.tick();for(State state:new ArrayList<State>(STATES.values()))if(state.live){
         if(state.active&&state.page==ClusterSettingsNavigation.EXPERT)state.syncExpert();
         // Keep the native list in place while polling values. Its row-height notifications handle reflow.
         if(state.page==ClusterSettingsNavigation.TOOLBOX||state.page==ClusterSettingsNavigation.VEHICLE||state.page==ClusterSettingsNavigation.SOUNDS||AssetTransferSettings.ownsPage(state.page))state.syncValues();
         state.syncUpdateOverlay();
-        if(state.revision!=TileThemeSettings.revision()||state.clusterRevision!=ClusterMapSettings.revision()||state.languageRevision!=HmiLanguage.revision()
+        if(state.revision!=TileThemeSettings.revision()||state.clusterRevision!=ClusterMapSettings.revision()+CarplaySettings.revision()||state.languageRevision!=HmiLanguage.revision()
             ||!state.resetStatus.equals(NativeTileMigration.resetStatus()))state.refresh();
-    }}
+    }HmiPlusSettings.tickDataMonitor();}
     private static State stateOf(ViewModel view){if(view==null)return null;WidgetModel donor=NativeSettingsWidgets.find(view,"ProximityOnOff");return donor==null?null:STATES.get(donor.getParent());}
     private static State activeState(){for(State state:STATES.values())if(state.live&&state.active)return state;return null;}
     static boolean active(){return activeState()!=null;}
     static boolean openExpert(String group){State state=activeState();return state!=null&&state.openExpert(group);}
+    static boolean dataMonitorAvailable(){State state=activeState();return state!=null&&state.expertMenu!=null&&state.expertMenu.hasMonitor();}
+    static boolean signalTestAvailable(){State state=activeState();return state!=null&&state.signalTest!=null;}
+    static boolean openSignalTest(){State state=activeState();return state!=null&&state.openSignalTest();}
     static void closeExpert(){State state=activeState();if(state!=null)state.closeExpert();}
     static ListItemTransfer authoredTransfer(final ListItemTransfer nativeTransfer) {
         return new ListItemTransfer(){public boolean transferData(ListItemModel item,int id,int index) {
@@ -231,13 +256,14 @@ final class TileSettingsPanel {
         if(AssetTransferSettings.isSelector(kind))return AssetTransferSettings.skinIndex();
         if(AssetTransferSettings.owns(kind)||LifecycleSoundSettings.owns(kind))return 0;
         if(ToolboxSettings.owns(kind))return 0;
+        if(CarplaySettings.owns(kind))return CarplaySettings.selected(kind);
         if(ClusterMapSettings.owns(kind))return ClusterMapSettings.selected(kind);
         if(kind==SCOPE_FIRST||kind==SCOPE_SECOND)return SignalScopePage.signalIndex(TileThemeSettings.scopeSignal(kind==SCOPE_FIRST));
         if(kind==SCOPE_WINDOW)return TileThemeSettings.scopeWindow();
         if(kind==PHOTO_TIMER)return TileThemeSettings.pictureDuration();
         if(kind==SHIFT_SPEED)return TileThemeSettings.shiftSpeedKind()==VehicleReadings.CLUSTER_SPEED?1:0;
         if(kind==LAUNCH_SPEED)return TileThemeSettings.launchSpeedKind()==VehicleReadings.CLUSTER_SPEED?1:0;
-        if(kind==POWER_UNIT)return TileThemeSettings.powerInHorsepower()?1:0;
+        if(kind==POWER_UNIT)return TileThemeSettings.powerUnitIndex();
         if(kind==TILE_THEME)return TileThemeSettings.tileTheme();
         if(kind==STATE_COLOURS)return TileThemeSettings.stateColors();
         if(kind==DIAL_FACE)return TileThemeSettings.dialFace().ordinal();
@@ -246,6 +272,7 @@ final class TileSettingsPanel {
     static void select(int kind,int index) {
         if(AssetTransferSettings.isSelector(kind)){AssetTransferSettings.selectSkin(index);return;}
         if(LifecycleSoundSettings.owns(kind)){LifecycleSoundSettings.select(kind,index);return;}
+        if(CarplaySettings.owns(kind)){CarplaySettings.select(kind,index);return;}
         if(ClusterMapSettings.owns(kind)){ClusterMapSettings.select(kind,index);return;}
         if(kind==SCOPE_FIRST||kind==SCOPE_SECOND){
             if(index>=0&&index<SignalScopePage.signalCount())TileThemeSettings.setScopeSignal(kind==SCOPE_FIRST,SignalScopePage.signalId(index));
@@ -266,6 +293,7 @@ final class TileSettingsPanel {
         if(AssetTransferSettings.owns(kind))return AssetTransferSettings.label(kind);
         if(ToolboxSettings.owns(kind))return ToolboxSettings.label(kind);
         if(kind==ShiftRpmSettings.HEADING||ShiftRpmSettings.owns(kind))return ShiftRpmSettings.label(kind);
+        if(CarplaySettings.owns(kind))return CarplaySettings.shortLabel(kind);
         if(ClusterMapSettings.owns(kind))return ClusterMapSettings.shortLabel(kind);
         if(TilePageVisibility.owns(kind))return TilePageVisibility.label(kind);
         switch(kind){
@@ -308,6 +336,7 @@ final class TileSettingsPanel {
         int page=ClusterSettingsNavigation.SCREEN;
         int expertBackPage;
         final NativeExpertMenu expertMenu;
+        final NativeSignalTest signalTest;
         TextAreaModel heading;String headingText;
         AbstractButtonModel nativeBack,categoryBack;
         ContainerModel backParent;WidgetModel[] originalBackChildren;boolean backVisible;
@@ -324,15 +353,25 @@ final class TileSettingsPanel {
         ListItemTransfer originalTransfer;
         boolean live,active;
         long revision=-1,clusterRevision=-1,languageRevision=-1;
-        State(ViewModel view,AbstractTemplateList list,ContainerModel overlays,WidgetModel toggle,WidgetModel choice,DropDownModel popup){
+        State(ViewModel view,AbstractTemplateList list,ContainerModel overlays,WidgetModel toggle,WidgetModel choice,DropDownModel popup,SkinImagePool skinImages){
             this.view=view;this.list=list;this.overlays=overlays;this.toggle=toggle;this.choice=choice;this.popup=popup;
             NativeExpertMenu model=null;
             try {
                 NativeExpertMenu.Model expert=HmiPlusSettings.expertMenu();
-                if(expert!=null)model=new NativeExpertMenu(expert,list,choice,popup,new AuthoredFactory(null));
+                NativeMonitorMenu monitor=NativeMonitorMenu.create();
+                if(expert!=null||monitor!=null)model=new NativeExpertMenu(expert,monitor,list,choice,popup,new AuthoredFactory(null));
+                if(monitor!=null){
+                    NativeMonitorKeyboard keyboard=new NativeMonitorKeyboard(list,choice,overlays.get_width(),overlays.get_height(),skinImages);
+                    monitor.keyboard(keyboard);popups.add(keyboard);
+                }
             }catch(RuntimeException failure){System.err.println("[EXPERT SETTINGS] Native rows unavailable: "+failure);}
             expertMenu=model;
-            if(expertMenu!=null)popups.add(expertMenu.popup);
+            if(expertMenu!=null){
+                popups.add(expertMenu.popup);
+                if(expertMenu.groupPopup!=null)popups.add(expertMenu.groupPopup);
+            }
+            signalTest=expertMenu==null?null:NativeSignalTest.create(overlays,this::closeSignalTest);
+            if(signalTest!=null)popups.add(signalTest.screen);
         }
         void prepareHeading(){
             WidgetModel header=NativeSettingsWidgets.find(view,"Headline");WidgetModel text=NativeSettingsWidgets.find(header,"TextLabel");
@@ -371,7 +410,10 @@ final class TileSettingsPanel {
         }
         final OutEventAdapter backListener=new OutEventAdapter(){public void outHMIEventFired(String event){
             if(!live||!"released".equals(event)||!categoryBack.is_visible())return;
-            if(tileSubpage(page))showPage(ClusterSettingsNavigation.TILES);
+            if(signalTest!=null&&signalTest.visible())closeSignalTest();
+            else if(page==ClusterSettingsNavigation.CARPLAY_SAFE_AREA_PAGE)showPage(ClusterSettingsNavigation.CARPLAY_PAGE);
+            else if(page==ClusterSettingsNavigation.AA_PAGE||page==ClusterSettingsNavigation.CARPLAY_PAGE)showPage(ClusterSettingsNavigation.CLUSTER);
+            else if(tileSubpage(page))showPage(ClusterSettingsNavigation.TILES);
             else if(HmiPlusSettings.customizationChild(page))showPage(ClusterSettingsNavigation.CUSTOMIZATION);
             else if(page!=ClusterSettingsNavigation.EXPERT)showPage(ClusterSettingsNavigation.HOME);
             else if(expertMenu.back())syncExpert();
@@ -379,13 +421,22 @@ final class TileSettingsPanel {
         }};
         boolean openExpert(String group) {
             if(expertMenu==null)return false;
+            closeSignalTest();
             if(page!=ClusterSettingsNavigation.EXPERT)expertBackPage=page;
-            expertMenu.open(group);
+            if(!expertMenu.open(group))return false;
             showPage(ClusterSettingsNavigation.EXPERT);
             return true;
         }
         void closeExpert(){if(page==ClusterSettingsNavigation.EXPERT)showPage(expertBackPage);}
+        boolean openSignalTest(){
+            if(signalTest==null||page!=ClusterSettingsNavigation.EXPERT)return false;
+            signalTest.open();list.set_visible(false);return true;
+        }
+        void closeSignalTest(){
+            if(signalTest!=null&&signalTest.visible()){signalTest.close();list.set_visible(true);}
+        }
         void syncExpert(){
+            if(signalTest!=null&&signalTest.visible()){signalTest.refresh();return;}
             String title=expertMenu.title();
             if(heading!=null&&!title.equals(heading.get_text()))heading.set_text(title);
             expertMenu.sync();
@@ -399,6 +450,12 @@ final class TileSettingsPanel {
                kind==SCOPE&&!PerformanceExtension.enabled("SignalScope")||
                kind==LAUNCH&&!PerformanceExtension.enabled("LaunchTimer")||
                kind==POWER_UNIT&&!PerformanceExtension.enabled("Performance"))return false;
+            if(MapSourceSettings.owns(kind)||kind==ClusterMapSettings.AA_SETTINGS)return page==ClusterSettingsNavigation.CLUSTER;
+            if(CarplaySettings.owns(kind)){
+                if(kind==CarplaySettings.PAGE)return page==ClusterSettingsNavigation.CLUSTER&&CarplaySettings.available();
+                if(CarplaySettings.ownsInset(kind))return page==ClusterSettingsNavigation.CARPLAY_SAFE_AREA_PAGE;
+                return page==ClusterSettingsNavigation.CARPLAY_PAGE;
+            }
             if(subjectPage(kind)>=0||kind==RESET_TILES)return page==ClusterSettingsNavigation.TILES;
             if(kind==PHOTO_TIMER)return page==subjectPage(PICTURE);
             if(kind>=SCOPE_FIRST&&kind<=SCOPE_WINDOW)return page==subjectPage(SCOPE);
@@ -412,12 +469,14 @@ final class TileSettingsPanel {
             if(VehicleSettings.owns(kind))return page==(VehicleSettings.sound(kind)?ClusterSettingsNavigation.SOUNDS:ClusterSettingsNavigation.VEHICLE)&&(!VehicleSettings.information(kind)||VehicleSettings.showInformation(kind));
             if(AssetTransferSettings.owns(kind))return page==AssetTransferSettings.page(kind);
             if(ToolboxSettings.owns(kind))return page==ClusterSettingsNavigation.TOOLBOX;
-            if(ClusterMapSettings.owns(kind))return page==ClusterSettingsNavigation.CLUSTER;
+            if(ClusterMapSettings.owns(kind))return page==ClusterSettingsNavigation.AA_PAGE;
             if(page!=subjectPage(APPEARANCE))return false;
             if(kind==STATE_COLOURS)return TileThemeSettings.tileTheme()!=TileThemeSettings.THEME_STANDARD;
             return true;
         }
         void showPage(int next){
+            if(next!=ClusterSettingsNavigation.EXPERT)closeSignalTest();
+            if(next==ClusterSettingsNavigation.CLUSTER)MapSourceSettings.reload();
             ToolboxSettings.cancelConfirmationWhenLeaving(next);
             if(page==ClusterSettingsNavigation.EXPERT&&next!=page)expertMenu.close();
             boolean custom=next!=ClusterSettingsNavigation.SCREEN;
@@ -485,7 +544,7 @@ final class TileSettingsPanel {
                 if(ToolboxSettings.information(kind))row.prepareUpdateInfo();
                 row.control=new LocalListItemControl(1);row.setListItemControl(row.control);rows.add(row);row.sync(0);return row;
             }
-            if((HmiPlusSettings.owns(kind)||subjectPage(kind)>=0)&&ClusterSettingsNavigation.navigationTemplate()!=null){
+            if((HmiPlusSettings.owns(kind)||subjectPage(kind)>=0||navigationPage(kind))&&ClusterSettingsNavigation.navigationTemplate()!=null){
                 NativeSettingsWidgets.copy(ClusterSettingsNavigation.navigationTemplate(),row,Collections.<WidgetModel,WidgetModel>emptyMap(),"HMIPlus_Settings_"+kind);
                 row.set_targetId(-1000-kind);
                 row.button=(AbstractButtonModel)NativeSettingsWidgets.find(row,"Button");row.text=(TextAreaModel)NativeSettingsWidgets.find(row,"TextLabel");
@@ -495,7 +554,7 @@ final class TileSettingsPanel {
             WidgetModel donor;
             if(option)donor=optionDonor(popup);
             else if(toggle(kind))donor=toggle;
-            else if(kind==ClusterMapSettings.RESTART||ToolboxSettings.owns(kind)||AssetTransferSettings.owns(kind)&&!AssetTransferSettings.isSelector(kind)||HmiPlusSettings.owns(kind)||subjectPage(kind)>=0)donor=choice;
+            else if(kind==ClusterMapSettings.RESTART||kind==CarplaySettings.RECONNECT||ToolboxSettings.owns(kind)||AssetTransferSettings.owns(kind)&&!AssetTransferSettings.isSelector(kind)||HmiPlusSettings.owns(kind)||subjectPage(kind)>=0)donor=choice;
             else if(ClusterPixelControl.owns(kind)){external.put(popup,popup);donor=choice;}
             else {
                 DropDownModel drop=dropdowns.get(kind);
@@ -510,7 +569,7 @@ final class TileSettingsPanel {
                 }
                 external.put(popup,drop);donor=choice;
             }
-            if(kind==ClusterMapSettings.RESTART||ToolboxSettings.owns(kind)||AssetTransferSettings.owns(kind)&&!AssetTransferSettings.isSelector(kind)||HmiPlusSettings.owns(kind)||subjectPage(kind)>=0)NativeSettingsWidgets.copyAction(donor,row,"HMIPlus_Settings_"+kind);
+            if(kind==ClusterMapSettings.RESTART||kind==CarplaySettings.RECONNECT||ToolboxSettings.owns(kind)||AssetTransferSettings.owns(kind)&&!AssetTransferSettings.isSelector(kind)||HmiPlusSettings.owns(kind)||subjectPage(kind)>=0)NativeSettingsWidgets.copyAction(donor,row,"HMIPlus_Settings_"+kind);
             else NativeSettingsWidgets.copy(donor,row,external,"HMIPlus_Settings_"+kind+(option?"_Option":""),kind==ClusterMapSettings.STATUS);
             row.set_targetId(-1000-kind);
             row.control=new LocalListItemControl(option?row.optionCount():1);row.setListItemControl(row.control);
@@ -518,8 +577,21 @@ final class TileSettingsPanel {
             row.text=(TextAreaModel)NativeSettingsWidgets.find(row,option?"Label":"TextLabel");
             row.value=option||toggle(kind)?null:(TextAreaModel)NativeSettingsWidgets.find(row,"CurrentBrightness");
             if(row.button==null||row.text==null||(!option&&!toggle(kind)&&row.value==null))throw new IllegalStateException("Unsupported native row children");
-            if(ToolboxSettings.owns(kind)||AssetTransferSettings.owns(kind)&&!AssetTransferSettings.isSelector(kind)){
-                WidgetModel arrow=NativeSettingsWidgets.find(row,"ArrowGlowContainer");if(arrow!=null)arrow.set_visible(false);
+            if(option&&kind==CarplaySettings.PRESET){
+                // The factory brightness popup shortens the restart warning.
+                de.vw.mib.graphics.font.FontAttribs donorFont=row.text.get_font();
+                if(donorFont!=null){
+                    de.vw.mib.graphics.font.FontAttribs font=new de.vw.mib.graphics.font.FontAttribs(donorFont);
+                    font.setSize(22);row.text.set_font(font);
+                }
+                row.text.set_width(row.get_width()-row.text.get_x()-18);
+                row.text.set_lineBreakMode(TextAreaModel.LINEBREAKMODE_CHARACTER_ON_TRUNCATION);
+                row.text.set_shorten(false);
+            }
+            if(!option&&(kind==CarplaySettings.PRESET||kind==CarplaySettings.RECONNECT||kind==ClusterMapSettings.STATUS
+                    ||ToolboxSettings.owns(kind)||AssetTransferSettings.owns(kind)&&!AssetTransferSettings.isSelector(kind))){
+                WidgetModel arrow=NativeSettingsWidgets.find(row,"ArrowGlowContainer");
+                if(arrow!=null&&kind!=CarplaySettings.PRESET)arrow.set_visible(false);
                 row.text.set_width(760);row.value.set_x(800);row.value.set_width(550);
                 row.value.set_lineBreakMode(TextAreaModel.LINEBREAKMODE_CHARACTER_ON_TRUNCATION);
                 row.value.set_shorten(false);
@@ -533,7 +605,29 @@ final class TileSettingsPanel {
                     if(child.get_height()==originalHeight)child.set_height(height);
             }
             if(ClusterPixelControl.owns(kind)&&!option)row.pixels=new ClusterPixelControl(row,kind,optionDonor(popup),view,new Runnable(){public void run(){syncValues();}});
+            if(kind==CarplaySettings.CENTER_MAP&&!option)prepareCenterSubtitle(row);
             row.button.getController().addOutEventListener(row.listener);rows.add(row);row.sync(0);return row;
+        }
+        private void prepareCenterSubtitle(Row row){
+            TextAreaModel subtitle=(TextAreaModel)NativeSettingsWidgets.copy(NativeSettingsWidgets.find(toggle,"TextLabel"),null,
+                    Collections.<WidgetModel,WidgetModel>emptyMap(),"HMIPlus_Center_Map_Subtitle");
+            subtitle.set_text(TileText.text("maps.centerMapDescription"));
+            de.vw.mib.graphics.font.FontAttribs donorFont=subtitle.get_font();
+            if(donorFont!=null){
+                de.vw.mib.graphics.font.FontAttribs font=new de.vw.mib.graphics.font.FontAttribs(donorFont);
+                font.setSize(22);subtitle.set_font(font);
+            }
+            subtitle.set_colorForeground(new de.vw.mib.graphics.Color(0xCFFFFFFF));
+            subtitle.set_layoutable(false);subtitle.set_x(18);subtitle.set_y(48);
+            subtitle.set_width(Math.max(1,row.get_width()-36));subtitle.set_height(64);
+            subtitle.set_lineBreakMode(TextAreaModel.LINEBREAKMODE_WORD);
+            subtitle.set_shorten(false);subtitle.set_hideMode(TextAreaModel.HIDEMODE_NONE);
+            subtitle.set_dynamicResizeDirection(TextAreaModel.DYNAMICRESIZEDIRECTION_NONE);
+            row.set_height(118);
+            row.text.set_layoutable(false);row.text.set_x(18);row.text.set_y(4);
+            row.text.set_width(Math.max(1,row.get_width()-180));row.text.set_height(40);
+            row.subtitle=subtitle;
+            row.setChildren(append(row.getChildren(),Collections.<WidgetModel>singletonList(subtitle)));
         }
         private void attachHiddenCreditAction(Row row,int width){
             Button hit=(Button)NativeSettingsWidgets.copyAction(NativeSettingsWidgets.find(choice,"DropDownButton"),null,"Button");
@@ -549,7 +643,7 @@ final class TileSettingsPanel {
             hit.getController().addOutEventListener(row.listener);
         }
         void refresh(){
-            revision=TileThemeSettings.revision();clusterRevision=ClusterMapSettings.revision();
+            revision=TileThemeSettings.revision();clusterRevision=ClusterMapSettings.revision()+CarplaySettings.revision();
             resetStatus=NativeTileMigration.resetStatus();
             if(languageRevision!=HmiLanguage.revision()){
                 languageRevision=HmiLanguage.revision();
@@ -558,18 +652,22 @@ final class TileSettingsPanel {
             // Transfer already synchronizes future clones. Requeuing list content here can resolve
             // a previously visible row while the settings list is changing pages.
             syncValues();
+            boolean changedPermission=false;
+            for(Row row:masters)if(row.kind==CarplaySettings.PAGE){
+                boolean available=page!=ClusterSettingsNavigation.SCREEN&&visibleOnPage(row.kind);
+                if(row.is_availableInVariant()!=available){row.set_availableInVariant(available);changedPermission=true;}
+            }
             if(page==subjectPage(APPEARANCE)){
-                boolean changed=false;
                 for(Row row:masters)if(row.kind==STATE_COLOURS){
                     boolean available=visibleOnPage(row.kind);
                     if(row.is_availableInVariant()!=available){
                         row.set_availableInVariant(available);
-                        changed=true;
+                        changedPermission=true;
                     }
                 }
-                // Update on the settings tick, outside the dropdown's release callback.
-                if(changed&&live)list.invalidateList();
             }
+            // Update on the settings tick, outside the dropdown's release callback.
+            if(changedPermission&&live)list.invalidateList();
         }
         // Text/check state can update during release; list invalidation stays on the next tick.
         void syncValues(){for(Row row:new ArrayList<Row>(rows))row.sync(row.index);for(Row row:masters)if(VehicleSettings.information(row.kind))row.set_availableInVariant(visibleOnPage(row.kind));}
@@ -581,7 +679,7 @@ final class TileSettingsPanel {
         LocalListItemControl control;
         ClusterPixelControl pixels;
         AbstractButtonModel button;
-        TextAreaModel text,value;
+        TextAreaModel text,value,subtitle;
         int index;
         Row(){this(null,0,false);}
         Row(State state,int kind,boolean option){this.state=state;this.kind=kind;this.option=option;}
@@ -603,6 +701,7 @@ final class TileSettingsPanel {
         }
         void sync(int index) {
             if(state==null)return;this.index=index;
+            if(subtitle!=null)subtitle.set_text(TileText.text("maps.centerMapDescription"));
             if(ToolboxSettings.information(kind)){
                 text.set_text(ToolboxSettings.informationText(kind));
                 // ListItem publishes height changes to the native list and scrollbar.
@@ -610,6 +709,13 @@ final class TileSettingsPanel {
                 return;
             }
             if(readOnly(kind)){text.set_text(label(kind));return;}
+            if(navigationPage(kind)){
+                boolean enabled=settingsEnabled(kind);
+                set_enabled(enabled);set_alpha(enabled?255:95);
+                button.set_enabled(enabled);button.set_interactive(enabled);text.set_enabled(enabled);
+                text.set_text(label(kind));if(value!=null)value.set_text("");
+                return;
+            }
             if(HmiPlusSettings.owns(kind)||subjectPage(kind)>=0){text.set_text(label(kind));if(value!=null)value.set_text("");return;}
             if(kind==RESET_TILES){
                 text.set_text(option?choiceLabel(kind,index):label(kind));
@@ -644,7 +750,7 @@ final class TileSettingsPanel {
                 return;
             }
             boolean toolbox=ToolboxSettings.owns(kind);
-            boolean enabled=toolbox?ToolboxSettings.enabled(kind):ClusterMapSettings.enabled(kind);
+            boolean enabled=settingsEnabled(kind);
             // The native list owns row availability. Busy requests gate action
             // input without removing/re-enabling the row being pressed.
             set_enabled(toolbox||enabled);set_alpha(toolbox||enabled?255:95);
@@ -652,8 +758,17 @@ final class TileSettingsPanel {
             // DropDownButton.enabledChanged closes its popup through initialized controller refs.
             // Rows are also synchronized before native init; gate input without invoking that path.
             button.set_interactive(enabled&&kind!=ClusterMapSettings.STATUS);text.set_enabled(toolbox||enabled);if(value!=null)value.set_enabled(toolbox||enabled);
-            if(option){text.set_text(choiceLabel(kind,index));button.set_activated(selected(kind)==index);}
-            else {text.set_text(label(kind));if(toggle(kind))button.set_activated(kind==VALUES?TileThemeSettings.showValues():kind==MINMAX?TileThemeSettings.showMinMax():kind==HIDE_TITLES?TileThemeSettings.hideTitles():TilePageVisibility.owns(kind)?TilePageVisibility.checked(kind):ClusterMapSettings.checked(kind));else value.set_text(choiceLabel(kind,selected(kind)));}
+            if(option){
+                if(MapSourceSettings.owns(kind)){
+                    int count=optionCount();
+                    if(control.getItemCount()!=count){control=new LocalListItemControl(count);setListItemControl(control);}
+                    if(index>=count){
+                        text.set_text("");button.set_activated(false);button.set_interactive(false);return;
+                    }
+                }
+                text.set_text(choiceLabel(kind,index));button.set_activated(selected(kind)==index);
+            }
+            else {text.set_text(label(kind));if(toggle(kind))button.set_activated(kind==VALUES?TileThemeSettings.showValues():kind==MINMAX?TileThemeSettings.showMinMax():kind==HIDE_TITLES?TileThemeSettings.hideTitles():TilePageVisibility.owns(kind)?TilePageVisibility.checked(kind):CarplaySettings.isBoolean(kind)?CarplaySettings.checked(kind):ClusterMapSettings.checked(kind));else value.set_text(choiceLabel(kind,selected(kind)));}
         }
         final OutEventAdapter listener=new OutEventAdapter(){public void outHMIEventFired(String event) {
             if(!"released".equals(event)||!is_enabled()||!is_visible()||button==null||!button.is_enabled()||!button.is_interactive())return;
@@ -673,6 +788,18 @@ final class TileSettingsPanel {
                 }
                 return;
             }
+            if(kind==ClusterMapSettings.AA_SETTINGS){
+                if(state.live&&state.active&&state.visibleOnPage(kind))state.showPage(ClusterSettingsNavigation.AA_PAGE);
+                return;
+            }
+            if(kind==CarplaySettings.PAGE){
+                if(state.live&&state.active&&state.visibleOnPage(kind))state.showPage(ClusterSettingsNavigation.CARPLAY_PAGE);
+                return;
+            }
+            if(kind==CarplaySettings.SAFE_AREA){
+                if(state.live&&state.active&&state.visibleOnPage(kind))state.showPage(ClusterSettingsNavigation.CARPLAY_SAFE_AREA_PAGE);
+                return;
+            }
             int subject=subjectPage(kind);
             if(subject>=0){
                 if(state.live&&state.active&&state.visibleOnPage(kind))state.showPage(subject);
@@ -688,7 +815,7 @@ final class TileSettingsPanel {
                 if(LifecycleSoundSettings.owns(kind)){if(option)select(kind,index);}
                 else VehicleSettings.toggle(kind);
                 state.syncValues();}return;}
-            long revision=TileThemeSettings.revision(),clusterRevision=ClusterMapSettings.revision();
+            long revision=TileThemeSettings.revision(),clusterRevision=ClusterMapSettings.revision()+CarplaySettings.revision();
             if(AssetTransferSettings.owns(kind)){
                 if(state.live&&state.active&&state.visibleOnPage(kind)){
                     if(AssetTransferSettings.isSelector(kind)){if(option)select(kind,index);}
@@ -697,8 +824,8 @@ final class TileSettingsPanel {
                 state.syncValues();return;
             }
             if(ToolboxSettings.owns(kind)){ToolboxSettings.action(kind);state.syncUpdateOverlay();state.syncValues();return;}
-            if(kind==ClusterMapSettings.RESTART)select(kind,0);else if(option)select(kind,index);else if(kind==VALUES)TileThemeSettings.setShowValues(!TileThemeSettings.showValues());else if(kind==MINMAX)TileThemeSettings.setShowMinMax(!TileThemeSettings.showMinMax());else if(kind==HIDE_TITLES)TileThemeSettings.setHideTitles(!TileThemeSettings.hideTitles());else if(TilePageVisibility.owns(kind))TilePageVisibility.toggle(kind);else if(ClusterMapSettings.isBoolean(kind))ClusterMapSettings.toggle(kind);
-            if(revision!=TileThemeSettings.revision()||clusterRevision!=ClusterMapSettings.revision())state.syncValues();
+            if(kind==ClusterMapSettings.RESTART||kind==CarplaySettings.RECONNECT)select(kind,0);else if(option)select(kind,index);else if(kind==VALUES)TileThemeSettings.setShowValues(!TileThemeSettings.showValues());else if(kind==MINMAX)TileThemeSettings.setShowMinMax(!TileThemeSettings.showMinMax());else if(kind==HIDE_TITLES)TileThemeSettings.setHideTitles(!TileThemeSettings.hideTitles());else if(TilePageVisibility.owns(kind))TilePageVisibility.toggle(kind);else if(CarplaySettings.isBoolean(kind))CarplaySettings.toggle(kind);else if(ClusterMapSettings.isBoolean(kind))ClusterMapSettings.toggle(kind);
+            if(revision!=TileThemeSettings.revision()||clusterRevision!=ClusterMapSettings.revision()+CarplaySettings.revision())state.syncValues();
         }};
         void dispose(){if(pixels!=null)pixels.dispose();if(button!=null)button.getController().removeOutEventListener(listener);setListItemControl(null);if(state!=null)state.rows.remove(this);}
     }

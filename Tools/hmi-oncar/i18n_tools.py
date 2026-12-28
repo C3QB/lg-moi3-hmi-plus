@@ -45,11 +45,22 @@ def build_i18n(dump):
     return module
 
 
+# USB99 uses the runtime English fallback for these untranslated navigation labels.
+UKRAINIAN_MAP_FALLBACK = {
+    'maps.androidAutoSettings', 'maps.automatic', 'maps.cardOnly', 'maps.carplay', 'maps.carplayCustom',
+    'maps.carplayPreset', 'maps.carplayReset', 'maps.carplaySafeArea', 'maps.carplaySettings',
+    'maps.centerMap', 'maps.centerMapDescription', 'maps.classic', 'maps.compass', 'maps.eta',
+    'maps.fullscreen', 'maps.left', 'maps.leftInsetShort', 'maps.mapAndCard', 'maps.mapOnly',
+    'maps.position', 'maps.preference', 'maps.reconnect', 'maps.right', 'maps.rightInsetShort',
+    'maps.speedLimit', 'maps.splitScreen', 'maps.sport', 'maps.top', 'maps.view',
+}
+
+
 def translations(directory, module):
     prefix = 'moi3/' + module + '/i18n/'
     files = {path.name: path.read_bytes()
              for path in sorted((directory / 'resources' / prefix).glob('*.properties'))}
-    required = {f'{tag}.properties' for tag in ('da', 'de', 'en', 'es', 'fr', 'hr', 'it', 'nl', 'pl', 'pt', 'ro', 'ru')}
+    required = {f'{tag}.properties' for tag in ('bg', 'da', 'de', 'en', 'es', 'fr', 'hr', 'it', 'nl', 'pl', 'pt', 'ro', 'ru', 'uk')}
     if not required.issubset(files):
         raise ValueError(f'Missing {module} translations: {sorted(required - files.keys())}')
     entries = {}
@@ -65,7 +76,10 @@ def translations(directory, module):
         entries[name] = values
     english = entries['en.properties']
     for name, keys in entries.items():
-        if (name in required and keys.keys() != english.keys()) or any(english.get(key) != value for key, value in keys.items()):
+        missing = english.keys() - keys.keys()
+        if module == 'tile-runtime' and name == 'uk.properties':
+            missing -= UKRAINIAN_MAP_FALLBACK
+        if (name in required and missing) or any(english.get(key) != value for key, value in keys.items()):
             raise ValueError(f'Translation keys or placeholders differ from English in {prefix}{name}')
     return {prefix + name: data for name, data in files.items()}
 

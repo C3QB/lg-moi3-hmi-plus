@@ -19,7 +19,7 @@ final class ThemeLayouts {
             case 8: return ThemeData.GMETER;
             case 10: return ThemeData.ALTITUDE;
             case 12: return ThemeData.COMPASS;
-            case VehicleReadings.FUEL: return ThemeData.ROWS2;
+            case VehicleReadings.FUEL: case VehicleReadings.RANGE: case VehicleReadings.OIL_LEVEL: return ThemeData.ROWS2;
             case VehicleReadings.SHIFT_LIGHT: return ThemeData.SHIFT;
             case PerformancePage.ANALOG_CLOCK: return ThemeData.CLOCK;
             case PerformancePage.TEMPERATURE_SUMMARY: return ThemeData.ROWS3;
@@ -38,7 +38,7 @@ final class ThemeLayouts {
     /**
      * Ring on a dial face: the Ring theme with a dial face chosen in the settings draws its ring on the standard dial of a
      * single-value dial page (temperatures and the scalar gauges), inside the printed ticks. Everything else keeps the plain Ring:
-     * the steering style gauges, pages of several values and other instruments. The G-meter, Shift light and Clock use
+     * pages of several values and other instruments. The Offroad gauges, G-meter, Shift light and Clock use
      * their own artwork and scales in ThemePanel. vectorDial says the page has a dial drawn by VectorInstrumentsUI.
      */
     static boolean faceMode(int theme, int kind, DialFace face, boolean vectorDial) {
@@ -52,7 +52,11 @@ final class ThemeLayouts {
 
     static boolean instrumentFace(int kind) {
         int layout = layoutOf(kind);
-        return layout == ThemeData.GMETER || layout == ThemeData.SHIFT || layout == ThemeData.CLOCK;
+        if (layout == ThemeData.GMETER || layout == ThemeData.SHIFT || layout == ThemeData.CLOCK
+            || layout == ThemeData.ALTITUDE || layout == ThemeData.COMPASS || layout == ThemeData.LAUNCH
+            || kind == VehicleReadings.FUEL || kind == VehicleReadings.OIL_LEVEL) return true;
+        String gauge = ThemeRegistry.gauge(kind);
+        return layout == ThemeData.SCALAR && gauge != null && "steering".equals(VectorDial.classOf(gauge));
     }
 
     static boolean supports(int kind) {

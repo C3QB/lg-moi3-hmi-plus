@@ -56,6 +56,8 @@ public final class PerformanceExtension {
     /** Standalone simulator/combined module enables all families; split builds enable individual feature modules. */
     public static void tick()throws Exception{for(NativeTileSpec spec:NativeTileSpec.ALL)enableTile(spec.label);tickModules();}
     public static void tickModules()throws Exception{
+        // Vehicle preferences follow backend readiness, independently of desktop initialization.
+        StartStopSettings.tick();
         HmiLanguage.tick();
         CioDictionary dictionary=(CioDictionary)service(CioDictionary.class.getName());
         if(dictionary==null)return;CioIntent[] intents=dictionary.getCioIntents("CreateHostedApp","SEATTile");if(intents==null)return;

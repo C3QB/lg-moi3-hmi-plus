@@ -116,7 +116,7 @@ Scroll to the bottom of **System settings** and select **HMI+**.
 
 HMI+ uses the language selected in **System settings → Language**. HMI+ supports **14 languages** — Bulgarian, Croatian, Danish, Dutch, English, French, German, Italian, Polish, Portuguese, Romanian, Russian, Spanish and Ukrainian.
 
-If a translation is unavailable, HMI+ displays the text in English.
+If a translation is unavailable, HMI+ displays the text in English. In USB99 this includes some Ukrainian navigation and CarPlay labels.
 
 See [FEATURES.MD](FEATURES.MD) for the detailed descriptions and screenshot gallery.
 

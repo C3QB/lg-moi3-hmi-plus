@@ -2,11 +2,13 @@ package moi3.performance;
 
 import de.vw.mib.graphics.Color4f;
 import de.vw.mib.graphics.Graphics3D;
+import de.vw.mib.graphics.Insets;
 import de.vw.mib.graphics.Rectangle;
 import de.vw.mib.graphics.drawable.DrawableException;
 import de.vw.mib.graphics.drawable.shape.PolyLineDrawable;
 import de.vw.mib.graphics.drawable.shape.RectangleDrawable;
 import de.vw.mib.graphics.font.FontAttribs;
+import de.vw.mib.graphics.font.layout.TextLayout;
 import de.vw.mib.graphics.math.geometry.Point2f;
 import de.vw.mib.widgets.AbstractWidget;
 import de.vw.mib.widgets.StaticImage;
@@ -28,6 +30,8 @@ final class SignalScopePage {
     static final String DEFAULT_FIRST = SignalScopeReadings.DEFAULT_FIRST;
     static final String DEFAULT_SECOND = SignalScopeReadings.DEFAULT_SECOND;
     private static final String UNAVAILABLE = "--";
+    private static final int LEGEND_FONT_SIZE = 24;
+    private static final int MIN_LEGEND_FONT_SIZE = 12;
 
     private final StaticImage canvas;
     private final TextArea[] names = new TextArea[2], values = new TextArea[2], time = new TextArea[3];
@@ -70,9 +74,11 @@ final class SignalScopePage {
         for (int channel = 0; channel < names.length; channel++) {
             int y = legendTop + channel * 36;
             names[channel] = label(widgets, "Name_" + channel, "", left + 31, y, plotWidth - valueWidth - 35,
-                24, 0, labelStyle);
+                LEGEND_FONT_SIZE, 0, labelStyle);
             values[channel] = label(widgets, "Value_" + channel, UNAVAILABLE, left + plotWidth - valueWidth, y,
-                valueWidth, 24, 2, valueStyle);
+                valueWidth, LEGEND_FONT_SIZE, 2, valueStyle);
+            names[channel].set_lineBreakMode(TextAreaModel.LINEBREAKMODE_NONE);
+            values[channel].set_lineBreakMode(TextAreaModel.LINEBREAKMODE_NONE);
         }
         int timeWidth = plotWidth / 3;
         for (int index = 0; index < time.length; index++) {
@@ -93,6 +99,32 @@ final class SignalScopePage {
         widget.set_shorten(true);
         widgets.add(widget);
         return widget;
+    }
+
+    private static void setLegendText(TextArea widget, String text) {
+        if (text.equals(widget.get_text())) return;
+        Insets padding = widget.get_padding();
+        int width = widget.get_width() - (padding == null ? 0 : padding.left + padding.right);
+        float nominalWidth = ThemeScene.width(text, LEGEND_FONT_SIZE);
+        int size = nominalWidth > width
+            ? Math.max(MIN_LEGEND_FONT_SIZE, (int) (LEGEND_FONT_SIZE * width / nominalWidth))
+            : LEGEND_FONT_SIZE;
+        setLegendFontSize(widget, size);
+        widget.set_text(text);
+        // The native layout accounts for the active font and any glyph substitutions.
+        TextLayout layout = widget.getTextLayout();
+        while (layout != null && size > MIN_LEGEND_FONT_SIZE &&
+               (layout.isTruncated() || layout.getWidth() > width || widget.is_shortened())) {
+            setLegendFontSize(widget, --size);
+            layout = widget.getTextLayout();
+        }
+    }
+
+    private static void setLegendFontSize(TextArea widget, int size) {
+        FontAttribs font = widget.get_font();
+        if (font.getSize() != size) {
+            widget.set_font(new FontAttribs(font.getName(), size, font.getStyle()));
+        }
     }
 
     void tick(Map<?, ?> feed, String first, String second, int duration, long nowMillis) {
@@ -120,12 +152,12 @@ final class SignalScopePage {
         SignalScopeReadings.Signal signal = SignalScopeReadings.find(id);
         if (signal != selected[channel] || revision != languageRevision) {
             selected[channel] = signal;
-            names[channel].set_text(signal == null ? "" : signal.label());
+            setLegendText(names[channel], signal == null ? "" : signal.label());
         }
         SignalScopeReadings.Reading reading = signal == null || feed == null ? null : signal.read(feed);
         history[channel].sample(id, reading, now);
         String text = reading == null ? UNAVAILABLE : reading.display();
-        if (!text.equals(values[channel].get_text())) values[channel].set_text(text);
+        setLegendText(values[channel], text);
     }
 
     void pause() {
@@ -133,7 +165,7 @@ final class SignalScopePage {
         active = false;
         for (int channel = 0; channel < history.length; channel++) {
             history[channel].pause();
-            values[channel].set_text(UNAVAILABLE);
+            setLegendText(values[channel], UNAVAILABLE);
         }
         canvas.repaint();
     }

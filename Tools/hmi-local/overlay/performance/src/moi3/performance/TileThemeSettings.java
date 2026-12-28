@@ -41,7 +41,8 @@ final class TileThemeSettings {
     private static String scopeFirst=SignalScopePage.DEFAULT_FIRST,scopeSecond=SignalScopePage.DEFAULT_SECOND;
     private static int scopeWindow=1;
     private static boolean shiftUsesClusterSpeed,launchUsesClusterSpeed;
-    private static boolean powerInHorsepower;
+    static final String[] POWER_UNITS={"kW","hp","PS"};
+    private static int powerUnit;
     static final int[] PICTURE_SECONDS={5,10,15,30,60};
     private static int pictureDuration=2;
     private static String pausedPicture="";
@@ -120,11 +121,12 @@ final class TileThemeSettings {
         LaunchTimer.cancelInProgress();
         save();
     }
-    static synchronized boolean powerInHorsepower(){load();return powerInHorsepower;}
+    static synchronized int powerUnitIndex(){load();return powerUnit;}
+    static synchronized String powerUnit(){load();return POWER_UNITS[powerUnit];}
     static synchronized void setPowerUnit(int index){
         load();
-        if(index<0||index>1||powerInHorsepower==(index==1))return;
-        powerInHorsepower=index==1;
+        if(index<0||index>=POWER_UNITS.length||powerUnit==index)return;
+        powerUnit=index;
         save();
     }
     static synchronized String scopeSignal(boolean first){load();return first?scopeFirst:scopeSecond;}
@@ -162,7 +164,7 @@ final class TileThemeSettings {
         needle=DEFAULT_NEEDLE;ticks=0;tileTheme=THEME_STANDARD;stateColors=STATES_TRAFFIC;hiddenPages=DEFAULT_HIDDEN_PAGES;defaultedPages=LATER_HIDDEN_PAGES;
         scopeFirst=SignalScopePage.DEFAULT_FIRST;scopeSecond=SignalScopePage.DEFAULT_SECOND;scopeWindow=1;
         pictureDuration=2;pausedPicture="";shiftUsesClusterSpeed=false;launchUsesClusterSpeed=false;loaded=true;revision++;
-        powerInHorsepower=false;
+        powerUnit=0;
         LaunchTimer.cancelInProgress();
         return true;
     }
@@ -207,7 +209,8 @@ final class TileThemeSettings {
         hideTitles=Boolean.parseBoolean(p.getProperty("hideTileTitles"));
         shiftUsesClusterSpeed="cluster".equals(p.getProperty("shift.speedSource"));
         launchUsesClusterSpeed="cluster".equals(p.getProperty("launch.speedSource"));
-        powerInHorsepower="hp".equals(p.getProperty("power.unit"));
+        String storedPowerUnit=p.getProperty("power.unit");
+        for(int i=0;i<POWER_UNITS.length;i++)if(POWER_UNITS[i].equals(storedPowerUnit))powerUnit=i;
         String first = p.getProperty("scope.first", SignalScopePage.DEFAULT_FIRST);
         String second = p.getProperty("scope.second", SignalScopePage.DEFAULT_SECOND);
         if (SignalScopePage.signalIndex(first) < 0) {
@@ -261,7 +264,7 @@ final class TileThemeSettings {
         p.setProperty("hiddenPages",Long.toString(hiddenPages));
         p.setProperty("shift.speedSource",shiftUsesClusterSpeed?"cluster":"real");
         p.setProperty("launch.speedSource",launchUsesClusterSpeed?"cluster":"real");
-        p.setProperty("power.unit",powerInHorsepower?"hp":"kW");
+        p.setProperty("power.unit",POWER_UNITS[powerUnit]);
         p.setProperty("defaultedPages",Long.toString(defaultedPages));
         p.setProperty("scope.first",scopeFirst);p.setProperty("scope.second",scopeSecond);
         p.setProperty("scope.seconds",Integer.toString(SCOPE_WINDOWS[scopeWindow]));

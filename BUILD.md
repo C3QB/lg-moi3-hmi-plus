@@ -1,6 +1,6 @@
 # Building HMI+
 
-This checkout builds Java classes and standalone modules. A complete USB installer also needs a matching reference package, supplier files and a separate release builder. The source archive alone cannot produce a ready-to-install USB package.
+This checkout contains the available HMI+ source for **1.3 USB99** and builds Java classes and standalone modules. A complete USB installer also needs a matching reference package, supplier files and a separate release builder. The source archive alone cannot produce a ready-to-install USB package.
 
 Match the checkout to the [release package](https://github.com/jilleb/lg-moi3-hmi-plus/releases) before you start. Use the same build for the installer, native components and Java dependencies. For development changes ahead of a public release, obtain the matching reference from the maintainer.
 
@@ -62,7 +62,7 @@ The output in `$WORK/classes` contains compiled classes only. Keep the module re
 
 ## Check translations
 
-Run this from the checkout root after changing labels. Check all UTF-8 catalogues in each of the five localized modules against the English keys and numbered placeholders. Use the language list for your source checkout. Packaged releases can include additional languages.
+Run this from the checkout root after changing labels. Check all UTF-8 catalogues in each of the five localized modules against the English keys and numbered placeholders. USB99 includes 14 catalogues per module. Use the language list for your source checkout when working with other releases.
 
 ```sh
 PYTHONPATH="$PWD/Tools/hmi-oncar" python3 -B - <<'PY'
@@ -76,7 +76,23 @@ for path in sorted(Path("Tools").glob("**/i18n/en.properties")):
 PY
 ```
 
+## Optional CarPlay cluster and Home tile workers
+
+Build `Tools/moi3-carplay-cluster` with an AArch64 Linux toolchain targeting glibc 2.23 or older. Use curl 7.61.0 and json-c 0.12 development headers and point the linker at the firmware's `/usr/lib64` and `/lib64` in the SDK. Only `carplay-supervisor` links `libcurl.so.4` and `libjson-c.so.2`. The supported firmware supplies both libraries. For an SDK with unversioned linker names, override `RSI_LIBS='-lcurl -ljson-c'`. The Home tile also needs OpenMAX IL 1.1.2 headers, the Wayland IVI application protocol C and client header, and Wayland, EGL and GLES2 headers. Set `OMX_HEADERS` and `WAYLAND` to the corresponding SDK or source directories and pass the remaining SDK include paths through `CPPFLAGS`. Use the target libraries for linkage and keep vendor libraries out of the USB package.
+
+The installed activation script uses the unit's `python`. Before the release builder generates manifests, run `make stage CLUSTER=/absolute/path/to/staged/system/cluster` once against a writable copy of the complete Android Auto payload. Keep the executables labeled `common::bin` and the receiver `common::lib`. Regenerate `cluster/SHA256SUMS` and the release manifest before installing. The release builder must supply an installer that writes `/run/hmiplus/carplay-recovery.ok` for the selected release when `HMIPLUS_CARPLAY_PREFLIGHT=1` and USB recovery completes without a factory recovery request.
+
+The worker checks the entire MU1940, MU1988 or MU1989 receiver set, not just the displayed software version. Only selecting CarPlay permits live activation. This changes `FailureAction` for `carplay.service` alone until reboot; it neither replaces the executable nor restarts a factory service. Bonjour and iAP2d retain their factory reboot policies. Check registration, SMACK, phone negotiation, navigation recovery and source switching on a parked unit before distribution.
+
+### CarPlay worker attribution
+
+- [aslaniar/mib3-carplay-cluster](https://github.com/aslaniar/mib3-carplay-cluster): secondary display receiver and RTP sender (`942df81`), steering wheel input and renderer polling (`591d954`, `f5d69a2`).
+- [blc1996/mib3-carplay-cluster](https://github.com/blc1996/mib3-carplay-cluster): video pacing and MQB Evo cluster handover (`e46434af`).
+- MU1940 AltScreen and HMI+ contributors: receiver activation, native route validation and recovery, and UDP source port discovery.
+
 ## Verify and package
+
+USB99 uses the head unit renderer and factory cluster encoder for Android Auto navigation. See the [Android Auto renderer sources and dependencies](Tools/moi3-aa-cluster/README.md). The separate direct-feed experiment has only been checked offline.
 
 1. Run focused tests for the changed code. For a release rebuild, compare the affected JAR entries and module inventory with the reference package. Use the release-specific verifier when one is available.
 2. Package an offline candidate with a separately supplied release builder for the matching release. The builder owns module order, dependency declarations, hashes and the package manifest. A full USB distribution also requires the factory carrier, native Android Auto and CarPlay components, supplier artwork and resources, and any inherited inputs identified in the release notes.
