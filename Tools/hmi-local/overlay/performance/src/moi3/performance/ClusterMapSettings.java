@@ -29,8 +29,8 @@ final class ClusterMapSettings {
     private ClusterMapSettings(){}
 
     // Keep the persisted aspect-ratio field/IDs compatible; it is no longer a UI option.
-    static int[] kinds(){int[] result=new int[COUNT+2];int at=0;result[at++]=RESTART;result[at++]=STATUS;for(int i=0;i<COUNT;i++)if(BASE+i!=108)result[at++]=BASE+i;result[at]=RESET;return result;}
-    static boolean owns(int kind){return kind>=BASE&&kind<=RESET||kind==RESTART||kind==AA_SETTINGS||MapSourceSettings.owns(kind);}
+    static int[] kinds(){int[] result=new int[COUNT+3];int at=0;result[at++]=RESTART;result[at++]=STATUS;result[at++]=ClusterQualitySettings.FPS;for(int i=0;i<COUNT;i++)if(BASE+i!=108)result[at++]=BASE+i;result[at]=RESET;return result;}
+    static boolean owns(int kind){return ClusterQualitySettings.owns(kind)||kind>=BASE&&kind<=RESET||kind==RESTART||kind==AA_SETTINGS||MapSourceSettings.owns(kind);}
     static boolean enabled(int kind){
         if(kind==AA_SETTINGS)return MapSourceSettings.selected(MapSourceSettings.CLUSTER)==MapSourceSettings.ANDROID_AUTO;
         if(!owns(kind)||MapSourceSettings.owns(kind))return true;
@@ -39,6 +39,7 @@ final class ClusterMapSettings {
     }
     static boolean isBoolean(int kind){return kind==100||kind==101||kind==108||kind==112||kind==114;}
     static String shortLabel(int kind){
+        if(ClusterQualitySettings.owns(kind))return ClusterQualitySettings.label(kind);
         if(kind==AA_SETTINGS)return text("maps.androidAutoSettings");
         if(MapSourceSettings.owns(kind))return MapSourceSettings.label(kind);
         if(kind==RESTART)return text("maps.restartMap");
@@ -49,23 +50,25 @@ final class ClusterMapSettings {
         return kind==100||kind==101||kind==109||kind==110?TileText.format("maps.restartAA",label):label;
     }
     static String label(int kind){
-        if(kind==AA_SETTINGS)return shortLabel(kind);
-        if(kind==RESTART||MapSourceSettings.owns(kind))return shortLabel(kind);
+        if(ClusterQualitySettings.owns(kind)||kind==AA_SETTINGS||kind==RESTART||MapSourceSettings.owns(kind))return shortLabel(kind);
         if(kind==STATUS)return text("maps.cluster");
         String label=kind==RESET?text("maps.reset"):text("maps."+LABELS[kind-BASE]);
         return TileText.format("maps.clusterLabel",label);
     }
-    static int count(int kind){return MapSourceSettings.owns(kind)?MapSourceSettings.count(kind):kind==STATUS||kind==RESTART||kind==AA_SETTINGS?1:kind==RESET?2:MAX[kind-BASE]-MIN[kind-BASE]+1;}
+    static int count(int kind){return ClusterQualitySettings.owns(kind)?ClusterQualitySettings.count(kind):MapSourceSettings.owns(kind)?MapSourceSettings.count(kind):kind==STATUS||kind==RESTART||kind==AA_SETTINGS?1:kind==RESET?2:MAX[kind-BASE]-MIN[kind-BASE]+1;}
     static synchronized int selected(int kind){
         load();
+        if(ClusterQualitySettings.owns(kind))return ClusterQualitySettings.selected(kind);
         if(kind==AA_SETTINGS)return 0;
         return MapSourceSettings.owns(kind)?MapSourceSettings.selected(kind):kind>=STATUS?0:values[kind-BASE]-MIN[kind-BASE];
     }
     static synchronized boolean checked(int kind){load();return values[kind-BASE]!=0;}
     static String option(int kind,int index){
         if(index<0||index>=count(kind))throw new IllegalArgumentException("Invalid cluster option");
+        if(ClusterQualitySettings.owns(kind))return ClusterQualitySettings.option(kind,index);
         if(MapSourceSettings.owns(kind))return MapSourceSettings.option(kind,index);
         if(kind==RESTART)return text("maps.restart");
+        if(kind==AA_SETTINGS)return "";
         if(kind==STATUS)return status();if(kind==RESET)return text(index==0?"maps.keepCurrent":"maps.restoreDefaults");
         if(kind==113)return text("maps.log."+LOGS[index]);if(isBoolean(kind))return text(index==0?"common.off":"common.on");
         int number=MIN[kind-BASE]+index;
@@ -76,6 +79,11 @@ final class ClusterMapSettings {
     static synchronized void reload(){MapSourceSettings.reload();loaded=false;load();revision++;}
     static synchronized void select(int kind,int index){
         load();if(!owns(kind)||!enabled(kind)||kind==STATUS||index<0||index>=count(kind))return;
+        if(ClusterQualitySettings.owns(kind)){
+            try{if(ClusterQualitySettings.select(desired().toAbsolutePath().getParent(),kind,index)){message=phoneChange()?"maps.status.restartAA":"maps.status.queued";revision++;}}
+            catch(IOException failure){message=failure.getMessage()!=null&&failure.getMessage().startsWith("reopen settings")?"maps.status.reopen":"maps.status.saveFailed";revision++;System.err.println("[CLUSTER QUALITY] "+failure);}
+            return;
+        }
         if(kind==RESTART){
             Path parent=desired().toAbsolutePath().getParent(),temp=null;
             try{Files.createDirectories(parent);temp=Files.createTempFile(parent,".cluster-restart-",".tmp");
@@ -98,7 +106,7 @@ final class ClusterMapSettings {
         catch(IllegalArgumentException invalid){message="maps.status.margins";revision++;}
     }
     static synchronized void toggle(int kind){if(isBoolean(kind))select(kind,checked(kind)?0:1);}
-    private static boolean phoneChange(){return values[0]!=phoneApplied[0]||values[1]!=phoneApplied[1]||values[9]!=phoneApplied[9]||values[10]!=phoneApplied[10];}
+    private static boolean phoneChange(){return ClusterQualitySettings.pending()||values[0]!=phoneApplied[0]||values[1]!=phoneApplied[1]||values[9]!=phoneApplied[9]||values[10]!=phoneApplied[10];}
     private static Path desired(){
         String explicit=System.getProperty("moi3.cluster.settings.file","");
         if(!explicit.isEmpty())return Paths.get(explicit);
@@ -118,6 +126,8 @@ final class ClusterMapSettings {
     private static void load(){
         if(loaded)return;loaded=true;values=DEFAULTS.clone();loadedFile=null;message="maps.status.live";
         Path path=desired();phoneApplied=DEFAULTS.clone();
+        try{ClusterQualitySettings.reload(path.toAbsolutePath().getParent());}
+        catch(IOException failure){message="maps.status.saveFailed";System.err.println("[CLUSTER QUALITY] "+failure);}
         try{
             Path active=source(),applied=path.resolveSibling(path.getFileName()+".applied");
             if(active!=null&&Files.isReadable(active))phoneApplied=parse(new String(read(active),StandardCharsets.US_ASCII));

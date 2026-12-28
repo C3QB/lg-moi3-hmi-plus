@@ -98,8 +98,41 @@ public final class HmiPlusSettings {
         catch(ReflectiveOperationException failure){System.err.println("[LOCAL NAV CUSTOMIZATION] "+failure);}
     }
     public static boolean showExpertMenu(String group){return TileSettingsPanel.openExpert(group);}
+    public static boolean dataMonitorAvailable(){return TileSettingsPanel.dataMonitorAvailable();}
+    public static boolean signalTestAvailable(){return TileSettingsPanel.signalTestAvailable();}
+    public static boolean showDataMonitor(){return TileSettingsPanel.openExpert(NativeMonitorMenu.GROUP);}
+    public static boolean showSignalTest(){return TileSettingsPanel.openSignalTest();}
     public static void closeExpertMenu(){TileSettingsPanel.closeExpert();}
     public static boolean mainSettingsActive(){return ClusterSettingsNavigation.active();}
     public static boolean systemSettingsActive(){return mainSettingsActive()||TileSettingsPanel.active();}
     public static boolean showHomeForExpert(){return ClusterSettingsNavigation.showHome();}
+    private static long monitorRequested;
+    private static boolean monitorDispatched,monitorHomeRequested;
+    public static void requestDataMonitor(){
+        monitorRequested=System.nanoTime();monitorDispatched=false;monitorHomeRequested=false;
+    }
+    static void tickDataMonitor(){
+        if(monitorRequested==0)return;
+        if(System.nanoTime()-monitorRequested>30_000_000_000L){
+            System.err.println("[DATA MONITOR] Native settings view did not become ready");monitorRequested=0;return;
+        }
+        if(TileSettingsPanel.openExpert(NativeMonitorMenu.GROUP)){monitorRequested=0;return;}
+        if(mainSettingsActive()){
+            if(!monitorHomeRequested)monitorHomeRequested=showHomeForExpert();
+            return;
+        }
+        if(monitorDispatched)return;
+        org.osgi.framework.BundleContext context=com.lge.mib3oi.dsi.base.ServiceManager.bundleContext;
+        if(context==null)return;
+        org.osgi.framework.ServiceReference dictionaryRef=context.getServiceReference(de.vw.mib.cio.CioDictionary.class.getName());
+        org.osgi.framework.ServiceReference dispatcherRef=context.getServiceReference(de.vw.mib.cio.CioDispatcher.class.getName());
+        if(dictionaryRef==null||dispatcherRef==null)return;
+        de.vw.mib.cio.CioDictionary dictionary=(de.vw.mib.cio.CioDictionary)context.getService(dictionaryRef);
+        de.vw.mib.cio.CioDispatcher dispatcher=(de.vw.mib.cio.CioDispatcher)context.getService(dispatcherRef);
+        if(dictionary==null||dispatcher==null)return;
+        de.vw.mib.cio.CioIntent intent=dictionary.getCioIntent("ShowContent","HMI_SYSTEMSETUP");
+        if(intent!=null&&intent.getCioIntentId()!=0&&intent.isAvailable()){
+            monitorDispatched=true;dispatcher.dispatch(intent,null);
+        }
+    }
 }

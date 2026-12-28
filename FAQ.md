@@ -6,7 +6,11 @@ The confirmed configuration is a SEAT or CUPRA with an **LG MOI3** head unit, pl
 
 ## Does Apple CarPlay support maps in the digital cockpit?
 
-Yes, if your navigation app supplies a second map and your head unit has a compatible CarPlay receiver. Open **System settings → HMI+ → Navigation & maps** and set **Cluster map source** to **Apple CarPlay**. See [CarPlay setup and firmware compatibility](FEATURES.MD#carplay-cluster-map).
+Yes. While parked, open **System settings → HMI+ → Navigation & maps** and choose **Apple CarPlay** for **Cluster map source** before connecting your iPhone. You can set **Navigation tile source** separately. See [CarPlay layout and safe area](FEATURES.MD#carplay-cluster-map).
+
+## Why are TPMS battery readings blank when pressures work?
+
+Direct TPMS provides pressures. Battery life also requires patched TPMS firmware that forwards each sensor’s remaining battery life to the BAP channel.
 
 ## Can you support Android mirroring on the cluster?
 

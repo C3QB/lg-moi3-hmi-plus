@@ -61,6 +61,8 @@ public final class ExpertScreens {
             Class<?> type=Class.forName(provider);
             try{type.getMethod("activate",String.class).invoke(null,group);}catch(NoSuchMethodException ignored){}
             if(group.equals("dsi"))return (List<Control>)type.getMethod("sections").invoke(null);
+            if(group.equals("dsi.inventory"))return (List<Control>)type.getMethod("inventorySections").invoke(null);
+            if(group.startsWith("dsi.inventory."))return (List<Control>)type.getMethod("inventory",String.class).invoke(null,group.substring("dsi.inventory.".length()));
             if(group.startsWith("dsi."))return (List<Control>)type.getMethod("controls",String.class).invoke(null,group.substring(4));
             if(group.startsWith("catalogue."))return (List<Control>)type.getMethod("controls",String.class).invoke(null,group.substring(10));
             List<Control> all=(List<Control>)type.getMethod("controls").invoke(null);

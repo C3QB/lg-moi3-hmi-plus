@@ -195,7 +195,13 @@ int cluster_surface_frame(const unsigned char *nv12, size_t bytes, unsigned widt
 {
     /* Deliberately accept only the verified coded geometry. Never stretch or
      * accidentally publish a 720-line output surface when negotiation changes. */
-    if(!s.ready || !nv12 || width!=1280 || height!=CLUSTER_CODED_HEIGHT || stride<width ||
+#if CLUSTER_QUALITY_PROFILE
+    struct cluster_quality_geometry geometry=cluster_quality_geometry();
+    unsigned coded_width=geometry.width,coded_height=geometry.height,crop_top=geometry.crop_top,crop_bottom=geometry.crop_bottom;
+#else
+    unsigned coded_width=1280,coded_height=CLUSTER_CODED_HEIGHT,crop_top=CLUSTER_CROP_TOP,crop_bottom=CLUSTER_CROP_BOTTOM;
+#endif
+    if(!s.ready || !nv12 || width!=coded_width || height!=coded_height || stride<width ||
        slice_height<height || stride>4096 || slice_height>4096 ||
        (stride&1) || (slice_height&1) || bytes<(size_t)stride*slice_height*3/2) return -1;
     glPixelStorei(GL_UNPACK_ALIGNMENT,1);
@@ -205,7 +211,7 @@ int cluster_surface_frame(const unsigned char *nv12, size_t bytes, unsigned widt
     glTexImage2D(GL_TEXTURE_2D,0,GL_LUMINANCE_ALPHA,stride/2,slice_height/2,0,GL_LUMINANCE_ALPHA,
                  GL_UNSIGNED_BYTE,nv12+(size_t)stride*slice_height);
     /* Reuse these uploaded textures for settings-only redraws, including idle maps. */
-    s.tex_u=(GLfloat)width/stride;s.tex_top=(GLfloat)CLUSTER_CROP_TOP/slice_height;s.tex_bottom=(GLfloat)CLUSTER_CROP_BOTTOM/slice_height;s.has_frame=1;
+    s.tex_u=(GLfloat)width/stride;s.tex_top=(GLfloat)crop_top/slice_height;s.tex_bottom=(GLfloat)crop_bottom/slice_height;s.has_frame=1;
     return cluster_surface_redraw();
 }
 

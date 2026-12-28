@@ -5,6 +5,7 @@ import moi3.i18n.HmiLanguage;
 import de.vw.mib.datapool.LocalListItemControl;
 import de.vw.mib.graphics.Graphics3D;
 import de.vw.mib.graphics.Rectangle;
+import de.vw.mib.skin.SkinImagePool;
 import de.vw.mib.widgets.AbstractTemplateList;
 import de.vw.mib.widgets.Button;
 import de.vw.mib.widgets.ListItem;
@@ -64,12 +65,13 @@ final class TileSettingsPanel {
     private static int choiceCount(int kind){
         if(AssetTransferSettings.isSelector(kind))return AssetTransferSettings.skinCount();
         if(AssetTransferSettings.owns(kind))return 1;
-        if(LifecycleSoundSettings.owns(kind))return 3;
+        if(LifecycleSoundSettings.owns(kind))return 4;
         if(CarplaySettings.owns(kind))return CarplaySettings.count(kind);
         if(kind==SCOPE_FIRST||kind==SCOPE_SECOND)return SignalScopePage.signalCount();
         if(kind==SCOPE_WINDOW)return TileThemeSettings.SCOPE_WINDOWS.length;
         if(kind==PHOTO_TIMER)return TileThemeSettings.PICTURE_SECONDS.length;
-        if(kind==RESET_TILES||kind==SHIFT_SPEED||kind==LAUNCH_SPEED||kind==POWER_UNIT)return 2;
+        if(kind==POWER_UNIT)return TileThemeSettings.POWER_UNITS.length;
+        if(kind==RESET_TILES||kind==SHIFT_SPEED||kind==LAUNCH_SPEED)return 2;
         return ToolboxSettings.owns(kind)?1:ClusterMapSettings.owns(kind)?ClusterMapSettings.count(kind):choices(kind).length;
     }
     private static String choiceLabel(int kind,int index){
@@ -85,7 +87,7 @@ final class TileSettingsPanel {
         if(kind==RESET_TILES)return TileText.text(index==0?"tiles.reset.cancel":"tiles.reset.confirm");
         if(kind==SHIFT_SPEED)return TileText.text(index==0?"tile.page.realSpeed":"tile.page.clusterSpeed");
         if(kind==LAUNCH_SPEED)return TileText.text(index==0?"tile.page.realSpeed":"tiles.clusterSpeed");
-        if(kind==POWER_UNIT)return index==0?"kW":TileText.text("tiles.powerUnit.horsepower");
+        if(kind==POWER_UNIT)return index==0?"kW":TileText.text(index==1?"tiles.powerUnit.horsepower":"tiles.powerUnit.metricHorsepower");
         if(kind==DIAL)return choices(kind)[index];
         if(kind==TILE_THEME)return TileText.text("tiles.theme."+index);
         if(kind==STATE_COLOURS)return TileText.text("tiles.stateColours."+index);
@@ -123,7 +125,8 @@ final class TileSettingsPanel {
             else nativeFactory.destroyWidgetCloneable(item);
         }
     }
-    static void install(ViewModel view) {
+    static void install(ViewModel view) {install(view,null);}
+    static void install(ViewModel view,SkinImagePool skinImages) {
         if(stateOf(view)!=null)throw new IllegalStateException("Settings tree already installed");
         WidgetModel toggle=NativeSettingsWidgets.find(view,"ProximityOnOff"),choice=NativeSettingsWidgets.find(view,"BrightnessDD"),popup=NativeSettingsWidgets.find(view,"DropDownBrightness");
         if(!(toggle instanceof ListItemModel)||!(choice instanceof ListItemModel)||!(popup instanceof DropDownModel)
@@ -133,7 +136,7 @@ final class TileSettingsPanel {
         if(!(list.getWidgetCloneFactory() instanceof AuthoredFactory))throw new IllegalStateException("Initial clone-factory hook missing; native screen kept");
         ClusterMapSettings.reload();
         CarplaySettings.reload();
-        State state=new State(view,list,(ContainerModel)popup.getParent(),toggle,choice,(DropDownModel)popup);
+        State state=new State(view,list,(ContainerModel)popup.getParent(),toggle,choice,(DropDownModel)popup,skinImages);
         // Construct off-tree. A missing template/property never leaves a partially installed screen.
         for(int kind:activeKinds()){Row row=state.make(kind,false);row.set_availableInVariant(false);state.masters.add(row);}
         for(int kind:ClusterMapSettings.kinds()){
@@ -193,7 +196,7 @@ final class TileSettingsPanel {
         if(state.languageRevision!=HmiLanguage.revision())state.refresh();
         state.syncUpdateOverlay();
     }
-    static void deactivated(ViewModel view){State state=stateOf(view);if(state!=null){state.active=false;if(state.expertMenu!=null)state.expertMenu.close();}}
+    static void deactivated(ViewModel view){State state=stateOf(view);if(state!=null){state.active=false;state.closeSignalTest();if(state.expertMenu!=null)state.expertMenu.close();}}
     static void deinitialized(ViewModel view){State state=stateOf(view);if(state!=null){state.live=false;state.showPage(ClusterSettingsNavigation.SCREEN);}}
     static void rollback(ViewModel view) {
         State state=stateOf(view);if(state==null)return;
@@ -205,18 +208,21 @@ final class TileSettingsPanel {
         for(Row row:new ArrayList<Row>(state.rows))row.dispose();STATES.remove(state.list);
         // Generated teardown detaches the factory. Replacing it here would create/validate a LUT outside init.
     }
-    static void tick(){NavTileMapBinding.tick();StartStopSettings.tick();for(State state:new ArrayList<State>(STATES.values()))if(state.live){
+    static void tick(){NavTileMapBinding.tick();for(State state:new ArrayList<State>(STATES.values()))if(state.live){
         if(state.active&&state.page==ClusterSettingsNavigation.EXPERT)state.syncExpert();
         // Keep the native list in place while polling values. Its row-height notifications handle reflow.
         if(state.page==ClusterSettingsNavigation.TOOLBOX||state.page==ClusterSettingsNavigation.VEHICLE||state.page==ClusterSettingsNavigation.SOUNDS||AssetTransferSettings.ownsPage(state.page))state.syncValues();
         state.syncUpdateOverlay();
         if(state.revision!=TileThemeSettings.revision()||state.clusterRevision!=ClusterMapSettings.revision()+CarplaySettings.revision()||state.languageRevision!=HmiLanguage.revision()
             ||!state.resetStatus.equals(NativeTileMigration.resetStatus()))state.refresh();
-    }}
+    }HmiPlusSettings.tickDataMonitor();}
     private static State stateOf(ViewModel view){if(view==null)return null;WidgetModel donor=NativeSettingsWidgets.find(view,"ProximityOnOff");return donor==null?null:STATES.get(donor.getParent());}
     private static State activeState(){for(State state:STATES.values())if(state.live&&state.active)return state;return null;}
     static boolean active(){return activeState()!=null;}
     static boolean openExpert(String group){State state=activeState();return state!=null&&state.openExpert(group);}
+    static boolean dataMonitorAvailable(){State state=activeState();return state!=null&&state.expertMenu!=null&&state.expertMenu.hasMonitor();}
+    static boolean signalTestAvailable(){State state=activeState();return state!=null&&state.signalTest!=null;}
+    static boolean openSignalTest(){State state=activeState();return state!=null&&state.openSignalTest();}
     static void closeExpert(){State state=activeState();if(state!=null)state.closeExpert();}
     static ListItemTransfer authoredTransfer(final ListItemTransfer nativeTransfer) {
         return new ListItemTransfer(){public boolean transferData(ListItemModel item,int id,int index) {
@@ -257,7 +263,7 @@ final class TileSettingsPanel {
         if(kind==PHOTO_TIMER)return TileThemeSettings.pictureDuration();
         if(kind==SHIFT_SPEED)return TileThemeSettings.shiftSpeedKind()==VehicleReadings.CLUSTER_SPEED?1:0;
         if(kind==LAUNCH_SPEED)return TileThemeSettings.launchSpeedKind()==VehicleReadings.CLUSTER_SPEED?1:0;
-        if(kind==POWER_UNIT)return TileThemeSettings.powerInHorsepower()?1:0;
+        if(kind==POWER_UNIT)return TileThemeSettings.powerUnitIndex();
         if(kind==TILE_THEME)return TileThemeSettings.tileTheme();
         if(kind==STATE_COLOURS)return TileThemeSettings.stateColors();
         if(kind==DIAL_FACE)return TileThemeSettings.dialFace().ordinal();
@@ -330,6 +336,7 @@ final class TileSettingsPanel {
         int page=ClusterSettingsNavigation.SCREEN;
         int expertBackPage;
         final NativeExpertMenu expertMenu;
+        final NativeSignalTest signalTest;
         TextAreaModel heading;String headingText;
         AbstractButtonModel nativeBack,categoryBack;
         ContainerModel backParent;WidgetModel[] originalBackChildren;boolean backVisible;
@@ -346,15 +353,25 @@ final class TileSettingsPanel {
         ListItemTransfer originalTransfer;
         boolean live,active;
         long revision=-1,clusterRevision=-1,languageRevision=-1;
-        State(ViewModel view,AbstractTemplateList list,ContainerModel overlays,WidgetModel toggle,WidgetModel choice,DropDownModel popup){
+        State(ViewModel view,AbstractTemplateList list,ContainerModel overlays,WidgetModel toggle,WidgetModel choice,DropDownModel popup,SkinImagePool skinImages){
             this.view=view;this.list=list;this.overlays=overlays;this.toggle=toggle;this.choice=choice;this.popup=popup;
             NativeExpertMenu model=null;
             try {
                 NativeExpertMenu.Model expert=HmiPlusSettings.expertMenu();
-                if(expert!=null)model=new NativeExpertMenu(expert,list,choice,popup,new AuthoredFactory(null));
+                NativeMonitorMenu monitor=NativeMonitorMenu.create();
+                if(expert!=null||monitor!=null)model=new NativeExpertMenu(expert,monitor,list,choice,popup,new AuthoredFactory(null));
+                if(monitor!=null){
+                    NativeMonitorKeyboard keyboard=new NativeMonitorKeyboard(list,choice,overlays.get_width(),overlays.get_height(),skinImages);
+                    monitor.keyboard(keyboard);popups.add(keyboard);
+                }
             }catch(RuntimeException failure){System.err.println("[EXPERT SETTINGS] Native rows unavailable: "+failure);}
             expertMenu=model;
-            if(expertMenu!=null)popups.add(expertMenu.popup);
+            if(expertMenu!=null){
+                popups.add(expertMenu.popup);
+                if(expertMenu.groupPopup!=null)popups.add(expertMenu.groupPopup);
+            }
+            signalTest=expertMenu==null?null:NativeSignalTest.create(overlays,this::closeSignalTest);
+            if(signalTest!=null)popups.add(signalTest.screen);
         }
         void prepareHeading(){
             WidgetModel header=NativeSettingsWidgets.find(view,"Headline");WidgetModel text=NativeSettingsWidgets.find(header,"TextLabel");
@@ -393,7 +410,8 @@ final class TileSettingsPanel {
         }
         final OutEventAdapter backListener=new OutEventAdapter(){public void outHMIEventFired(String event){
             if(!live||!"released".equals(event)||!categoryBack.is_visible())return;
-            if(page==ClusterSettingsNavigation.CARPLAY_SAFE_AREA_PAGE)showPage(ClusterSettingsNavigation.CARPLAY_PAGE);
+            if(signalTest!=null&&signalTest.visible())closeSignalTest();
+            else if(page==ClusterSettingsNavigation.CARPLAY_SAFE_AREA_PAGE)showPage(ClusterSettingsNavigation.CARPLAY_PAGE);
             else if(page==ClusterSettingsNavigation.AA_PAGE||page==ClusterSettingsNavigation.CARPLAY_PAGE)showPage(ClusterSettingsNavigation.CLUSTER);
             else if(tileSubpage(page))showPage(ClusterSettingsNavigation.TILES);
             else if(HmiPlusSettings.customizationChild(page))showPage(ClusterSettingsNavigation.CUSTOMIZATION);
@@ -403,13 +421,22 @@ final class TileSettingsPanel {
         }};
         boolean openExpert(String group) {
             if(expertMenu==null)return false;
+            closeSignalTest();
             if(page!=ClusterSettingsNavigation.EXPERT)expertBackPage=page;
-            expertMenu.open(group);
+            if(!expertMenu.open(group))return false;
             showPage(ClusterSettingsNavigation.EXPERT);
             return true;
         }
         void closeExpert(){if(page==ClusterSettingsNavigation.EXPERT)showPage(expertBackPage);}
+        boolean openSignalTest(){
+            if(signalTest==null||page!=ClusterSettingsNavigation.EXPERT)return false;
+            signalTest.open();list.set_visible(false);return true;
+        }
+        void closeSignalTest(){
+            if(signalTest!=null&&signalTest.visible()){signalTest.close();list.set_visible(true);}
+        }
         void syncExpert(){
+            if(signalTest!=null&&signalTest.visible()){signalTest.refresh();return;}
             String title=expertMenu.title();
             if(heading!=null&&!title.equals(heading.get_text()))heading.set_text(title);
             expertMenu.sync();
@@ -448,6 +475,7 @@ final class TileSettingsPanel {
             return true;
         }
         void showPage(int next){
+            if(next!=ClusterSettingsNavigation.EXPERT)closeSignalTest();
             if(next==ClusterSettingsNavigation.CLUSTER)MapSourceSettings.reload();
             ToolboxSettings.cancelConfirmationWhenLeaving(next);
             if(page==ClusterSettingsNavigation.EXPERT&&next!=page)expertMenu.close();

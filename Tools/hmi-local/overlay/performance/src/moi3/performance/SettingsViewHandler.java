@@ -5,6 +5,9 @@ import de.vw.mib.event.HMIEvent;
 import de.vw.mib.event.TouchEvent;
 import de.vw.mib.viewmanager.internal.ViewHandler;
 import de.vw.mib.widgets.models.ViewModel;
+import de.vw.mib.skin.SkinImagePool;
+import de.vw.mib.view.internal.LifeCycleViewHandler;
+import de.vw.mib.view.internal.ViewHandlerServices;
 
 /**
  * Delegating wrapper around the factory ViewHandler of the Screen settings view (Ssd). It forwards the whole handler
@@ -48,11 +51,22 @@ final class SettingsViewHandler implements ViewHandler {
         delegate.setup();
         if(!screen){try{ClusterSettingsNavigation.install(delegate.getView());}catch(Throwable failure){System.err.println("[CLUSTER SETTINGS] Navigation template unavailable: "+failure);}return;}
         try {
-            TileSettingsPanel.install(delegate.getView());
+            TileSettingsPanel.install(delegate.getView(),skinImages());
         } catch (Throwable failure) {
             System.err.println("[TILE THEME] Native settings rows unavailable, factory screen kept: " + failure);
             failure.printStackTrace();
             TileSettingsPanel.rollback(delegate.getView());
+        }
+    }
+
+    private SkinImagePool skinImages(){
+        try{
+            java.lang.reflect.Field field=LifeCycleViewHandler.class.getDeclaredField("services");
+            field.setAccessible(true);
+            return ((ViewHandlerServices)field.get(delegate)).getSkinImagePool();
+        }catch(ReflectiveOperationException|RuntimeException failure){
+            System.err.println("[DATA MONITOR] Factory keyboard artwork unavailable: "+failure);
+            return null;
         }
     }
 

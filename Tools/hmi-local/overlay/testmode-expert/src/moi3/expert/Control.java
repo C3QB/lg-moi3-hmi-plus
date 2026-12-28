@@ -9,4 +9,5 @@ public interface Control {
     boolean available();
     String status();
     void select(int index);
+    default void select(int index, String[] displayedOptions) { select(index); }
 }

@@ -54,7 +54,7 @@ If HMI+ cannot open, follow the [USB recovery instructions](README.md#recovery).
 
 ## Custom desktop tiles
 
-Choose from **12 groups and 41 pages**. Home has three screens with three tile slots each.
+Choose from **12 groups and 45 pages**. Home has three screens with three tile slots each.
 
 1. Press and hold a Home tile, then choose a group from the picker.
 2. Swipe up or down on the tile to change its page. Swipe left or right to move between Home screens. HMI+ remembers the layout and selected pages across all four factory skins.
@@ -67,9 +67,9 @@ Choose from **12 groups and 41 pages**. Home has three screens with three tile s
 | [Performance](#performance) | 10 | Boost, acceleration, power, braking, pedal position, RPM and Shift light |
 | [Temperatures](#temperatures) | 4 | Three temperature gauges and a combined warm-up overview |
 | [Offroad](#offroad) | 5 | Altitude, steering angle, compass, yaw rate and wheel angle |
-| [Tyres](#tyres) | 1 | Pressure, target and temperature for each wheel |
-| [Electrical](#electrical) | 3 | Battery voltage, high-voltage battery charge and electric energy |
-| [Car](#car) | 9 | Fuel level, two speed readings, torque and five consumption readings |
+| [Tyres](#tyres) | 2 | Pressure, target, temperature and sensor battery life |
+| [Electrical](#electrical) | 4 | Battery voltage, high-voltage battery charge, electric energy and charging current |
+| [Car](#car) | 11 | Range, engine oil level, fuel level, two speed readings, torque and five consumption readings |
 | [Time](#time) | 1 | Analog clock |
 | [Visualizer](#visualizer) | 2 | Stereo VU meters and audio spectrum |
 | [Launch timer](#launch-timer) | 3 | 0–60, 0–100 and 80–120 km/h |
@@ -102,16 +102,16 @@ To start over, open **Display & tiles → Clear custom tile settings**. Confirmi
 | --- | --- |
 | Boost pressure | A pressure gauge in the selected factory pressure unit. **Not available on all cars.** |
 | G-meter | Lateral and longitudinal acceleration on a two-axis display. |
-| Power | A power gauge and numerical readout in kW or hp. **Not available on all cars.** |
+| Power | A power gauge and numerical readout in kW, hp or PS. **Not available on all cars.** |
 | Brake pressure | The reported brake pressure in the selected factory pressure unit. |
 | Accelerator position | Pedal position as a percentage. |
 | Relative boost | The engine service’s relative charging-air-pressure indication, in percent. **Not available on all cars.** |
-| Engine power | The engine service’s output-power indication in kW or hp. **Not available on all cars.** |
+| Engine power | The engine service’s output-power indication in kW, hp or PS. **Not available on all cars.** |
 | Absolute boost | Absolute charging-air pressure reported by the engine service, in the selected factory pressure unit. **Not available on all cars.** |
 | Tachometer | An engine-speed gauge with a numerical RPM reading and a 6,500 RPM redline. |
 | Shift light | A progressive RPM bar with adjustable yellow warning and blinking red shift cue. |
 
-Choose **Power unit** under **Display & tiles** to switch between kilowatts (kW) and horsepower (hp).
+Choose **Power unit** under **Display & tiles** to choose kilowatts (kW), horsepower (hp) or metric horsepower (PS) for **Power** and **Engine power** in all three themes.
 
 #### Shift light
 
@@ -142,12 +142,19 @@ Set **Yellow warning RPM** and **Red shift cue RPM** under **System settings →
 | Page | What it shows |
 | --- | --- |
 | Tyre pressures | Measured pressures and grey target pressures beside each wheel, with temperatures when available. Amber highlights factory tyre-pressure warnings. Units follow the vehicle settings. |
+| TPMS battery life | Estimated remaining life of each wheel sensor in months or percent, as reported by the vehicle. |
 
-Unavailable readings show `--`. The car graphic follows the configured vehicle.
+Swipe past **Tyre pressures** to see **TPMS battery life**. This requires **patched TPMS firmware** that forwards battery life to the BAP channel. Missing readings show `--`.
+
+![TPMS battery life with example readings in months](images/tpms-battery.png)
+
+*Example readings in months (mo).*
+
+The pressure page uses the configured vehicle graphic. In Ring mode, each wheel shows its temperature in °C or °F when available.
 
 ### Electrical
 
-The teal Electrical group combines **Battery voltage**, **HV battery** and **Electric energy**, in that order.
+The teal Electrical group combines **Battery voltage**, **HV battery**, **Electric energy** and **Charging current**.
 
 ![Battery voltage tile](images/electrical.png)
 
@@ -158,6 +165,11 @@ The teal Electrical group combines **Battery voltage**, **HV battery** and **Ele
 | Battery voltage | The 12 V system voltage. The last valid reading stays visible during brief gaps. |
 | HV battery | High-voltage battery state of charge as a percentage. |
 | Electric energy | The reported electrical power or consumption, retaining its actual unit: kW or kWh/100 km. |
+| Charging current | Current reported by the vehicle in amperes (A). |
+
+![Charging current in Ring mode, example reading of 16 A](images/charging-current.png)
+
+*Example charging current of 16 A.*
 
 ### Car
 
@@ -174,6 +186,12 @@ Use **Speed** to match the instrument cluster or **Real vehicle speed** for the 
 | Short-term battery | Average battery consumption for the short-term trip, when available. |
 | Long-term fuel | Average fuel consumption for the long-term trip, when available. |
 | Long-term battery | Average battery consumption for the long-term trip, when available. |
+| Range | Estimated gasoline and electric driving distances on a shared scale. |
+| Engine oil level | Oil level on the vehicle’s eight-step scale. For oil temperature, open **Temperatures**. |
+
+| Range · example distances | Engine oil level · example reading |
+| --- | --- |
+| ![590 km gasoline and 47 km electric](images/range.png) | ![Oil level at six of eight steps](images/oil-level.png) |
 
 ![Instant consumption at 7.3 L/100 km](images/instant-consumption.png)
 
@@ -252,6 +270,8 @@ Open **Display & tiles → Custom tile appearance → Tile theme**. **Standard**
 | --- | --- | --- |
 | ![Standard boost dial](images/theme-standard.png) | ![Ring boost dial](images/theme-ring.png) | ![Bar boost gauge](images/theme-bar.png) |
 
+In Ring mode, the selected **Dial face** also applies to Offroad, single-gauge Fuel level and Launch timer.
+
 For Ring and Bar, **State colours** lets you choose **Traffic light** for colour-coded states or **Accent** to use your chosen accent for normal readings.
 
 ![Custom tile appearance with Bar and Traffic light selected](images/theme-settings.png)
@@ -318,14 +338,19 @@ A companion native screen showing compass, altitude and steering angle, also acc
 
 ## Android Auto and navigation
 
-Open **System settings → HMI+ → Navigation & maps** while parked. Choose the source independently for each screen.
+Open **System settings → HMI+ → Navigation & maps** while parked. Set **Cluster map source** for the digital cockpit and **Navigation tile source** for Home. Each can use **Native Navigation**, **Android Auto** or **Apple CarPlay**. For example, keep the factory map in the cluster and display CarPlay on Home.
 
-- **Cluster map source** controls the map in the digital cockpit. Choose **Native Navigation**, **Android Auto** (default), or **Apple CarPlay** on supported builds. Open **Android Auto settings** for the adjustments below.
-- **Navigation tile source** controls the Home screen tile. Choose **Native Navigation**, **Android Auto**, or **Apple CarPlay** on supported builds. The tile returns to the native map when CarPlay video stops updating.
+![Independent cluster and Home map sources](images/navigation-sources.png)
 
-![Navigation & maps with Cluster map source and Navigation tile source](images/cluster-settings.png)
+![Choosing a map source](images/cluster-settings.png)
 
-Android Auto uses the navigation app’s secondary map while the main screen stays available for Android Auto. Turn guidance, arrival time and remaining distance depend on the app.
+### Android Auto settings
+
+Select **Android Auto** for the cluster, then open **Android Auto settings**. The navigation app supplies a second map while the main screen stays available for Android Auto. Turn guidance, arrival time and remaining distance depend on the app. USB99 renders the map on the head unit and sends it through the factory cluster encoder.
+
+**Frame rate (restart AA)** sets the refresh rate of the 720p cluster map. Start with **30 fps**. If the head unit struggles to keep up, try **20 fps** or **10 fps**, then disconnect and reconnect Android Auto.
+
+![Android Auto frame rate choices](images/android-auto-fps.png)
 
 ### Cluster map sliders
 
@@ -367,20 +392,31 @@ Position and margin changes apply live. For settings marked **restart AA**, disc
 
 ### CarPlay cluster map
 
-Show a separate map from your iPhone in the digital cockpit while keeping the main CarPlay screen available for other apps. The Home navigation tile keeps its own source.
+USB99 passed a parked-vehicle retest on **MU1989**. CarPlay requires a matching stock receiver set.
 
-While parked, open **System settings → HMI+ → Navigation & maps**. Choose **Apple CarPlay** for **Cluster map source**, **Navigation tile source**, or both, then connect your iPhone. If it’s already connected, choose **Apple CarPlay settings → Reconnect CarPlay**.
+Before connecting your iPhone, choose **Apple CarPlay** for the cluster, the Home tile or both. Connect the phone and start a route in Apple Maps. To switch either screen back, choose **Native Navigation** for that screen. If the Home CarPlay feed stops updating, the tile returns to the native map until the feed resumes.
 
-Open **Apple CarPlay settings** to adjust the cluster map:
+With Apple CarPlay selected for the cluster, open **Apple CarPlay settings**. The following controls affect the digital cockpit. The navigation app determines which requests it can display.
 
-- **Safe area preset** offers Fullscreen, Split-screen (default), Sport, Classic and Custom. Choose **Custom** to unlock **Custom insets** and adjust the top, bottom, left and right margins.
-- **Center map** is on by default. It preserves the selected area's vertical position and height. If the area is wider than 440 px, it centers a 440 px strip to help the app center your vehicle. Narrower areas stay unchanged.
-- **View** defaults to **Map only**. You can also choose **Map and card** or **Card only** and set the maneuver card position.
-- **Speed limit**, **Compass** and **Arrival information** default to **Phone Preference**. Each can be set to On or Off. The navigation app decides which requests to honor.
+![Apple CarPlay settings](images/carplay-settings.png)
 
-Use the steering wheel controls to zoom while the cluster map is active. Fixed presets can switch live. Reconnect CarPlay after selecting Custom, editing insets or changing navigation preferences. **Reset CarPlay defaults** leaves both source selections and Android Auto settings unchanged.
+| Setting | How to use it |
+| --- | --- |
+| Center map | Limits the safe area to 440 px wide to help the app center the vehicle. On by default. |
+| Safe area preset | Choose **Fullscreen**, **Split-screen** (default), **Sport** or **Classic** to match your cockpit layout. Choose **Custom (restart CarPlay)** to adjust each edge. |
+| View | Show **Map only** (default), **Map and card** or **Card only**. |
+| Maneuver card position | Place the next instruction at the **Top**, **Left** or **Right**, or choose **Automatic**. |
+| Speed limit, Compass, Arrival information | Set each item separately to **Phone Preference**, **On** or **Off**. |
+| Reconnect CarPlay | Restart the CarPlay connection to apply changes that require a restart. |
+| Reset CarPlay defaults | Restore the original CarPlay layout settings. |
 
-> **CarPlay compatibility:** Cluster maps have been verified on a physical **MU1940** unit. The worker passed checks against extracted **MU1988** firmware. **MU1989** is supported for the matching stock receiver files. Its display bindings were checked against supplied binaries. A parked-vehicle retest of the cluster handoff fix is pending. Activation rejects mixed or modified sets.
+#### Custom insets
+
+Select **Custom (restart CarPlay)**, then open **Custom insets**. Start from the preset closest to your layout. Increase an inset to move map content away from that edge. For example, increase **Bottom inset** if the cluster covers the bottom of the map.
+
+![Top, bottom, left and right CarPlay inset sliders](images/carplay-insets.png)
+
+**Top inset** and **Bottom inset** each range from 0 to 479 px and must total less than 480 px. **Left inset** and **Right inset** each range from 0 to 1279 px and must total less than 1280 px. Reconnect CarPlay after adjusting the sliders.
 
 ## Ambient lighting
 
@@ -438,7 +474,9 @@ Open **System settings → HMI+ → Customization → Welcome and goodbye sounds
 2. Insert the USB stick. Open **Welcome sound file** or **Goodbye sound file** and choose **Import from USB**. Repeat for the other file if needed.
 3. Wait until each imported file shows **Custom** before removing the stick. Enable the corresponding switch to hear it at the next ignition change.
 
-![Welcome sound file menu with Import from USB and Restore factory sound](images/sound-options.png)
+To back up a sound, insert one writable USB stick containing an `HMI+` folder. Choose **Welcome sound file** or **Goodbye sound file** → **Export to USB**. This copies the selected factory or custom sound to `HMI+/Sounds/welcome.wav` or `HMI+/Sounds/goodbye.wav`. **Back up any existing file with the same name first.** Export replaces it. Wait for **Exported to USB** before removing the stick.
+
+![Welcome sound file menu with import, export and factory restore](images/sound-options.png)
 
 To undo one change, choose **Restore factory sound** in that file’s menu and wait for **Factory**. Custom sounds persist across restarts. Restoring stock startup or uninstalling HMI+ restores both originals.
 
@@ -483,16 +521,17 @@ Open **System settings → HMI+ → Customization → Skin resources**. Use **Se
 
 ## Supported languages
 
-HMI+ uses the language selected in **System settings → Language**. HMI+ supports **13 languages** — Bulgarian, Croatian, Danish, Dutch, English, French, German, Italian, Polish, Portuguese, Romanian, Russian and Spanish.
+HMI+ uses the language selected in **System settings → Language**. HMI+ supports **14 languages** — Bulgarian, Croatian, Danish, Dutch, English, French, German, Italian, Polish, Portuguese, Romanian, Russian, Spanish and Ukrainian.
 
-If a translation is unavailable, HMI+ displays the text in English.
+If a translation is unavailable, HMI+ displays the text in English. In USB99 this includes some Ukrainian navigation and CarPlay labels.
 
 ## Vehicle support and compatibility
 
-HMI+ supports **SEAT and CUPRA LG MOI3** units on `MQB37_SE_HIGH_EU` with HMI `H42.325.153` and firmware **1988 or 1989**. See [CarPlay cluster map](#carplay-cluster-map) for separate receiver compatibility. Volkswagen, Škoda and Audi use different interfaces.
+HMI+ supports **SEAT and CUPRA LG MOI3** units on `MQB37_SE_HIGH_EU` with HMI `H42.325.153` and firmware **1988 or 1989**. Volkswagen, Škoda and Audi use different interfaces.
 
 - **Vehicle data varies by car.** Engine type, equipment, coding and other vehicle modules affect which readings reach the infotainment system. Missing data can show `--`; hide unavailable pages in **Display & tiles**.
-- **Measured tyre pressures require Direct TPMS.** Indirect tyre monitoring does not provide per-wheel pressure readings. A compatible Direct TPMS retrofit is needed where it was not factory fitted.
+- **Measured tyre pressures require Direct TPMS.** Indirect tyre monitoring does not provide per-wheel pressure readings.
+- **TPMS battery life requires patched TPMS firmware** that forwards sensor battery life to the BAP channel.
 - **The second navigation map depends on the navigation app.** HMI+ cannot show a cluster map that the app does not supply.
 - **Waze** displays its own ETA card on the cluster and Navigation tile. HMI+ cannot hide it.
 

@@ -1,6 +1,6 @@
 # Building HMI+
 
-This checkout builds Java classes and standalone modules. A complete USB installer also needs a matching reference package, supplier files and a separate release builder. The source archive alone cannot produce a ready-to-install USB package.
+This checkout contains the available HMI+ source for **1.3 USB99** and builds Java classes and standalone modules. A complete USB installer also needs a matching reference package, supplier files and a separate release builder. The source archive alone cannot produce a ready-to-install USB package.
 
 Match the checkout to the [release package](https://github.com/jilleb/lg-moi3-hmi-plus/releases) before you start. Use the same build for the installer, native components and Java dependencies. For development changes ahead of a public release, obtain the matching reference from the maintainer.
 
@@ -62,7 +62,7 @@ The output in `$WORK/classes` contains compiled classes only. Keep the module re
 
 ## Check translations
 
-Run this from the checkout root after changing labels. The five localized modules each require 13 UTF-8 catalogues. Match English keys and numbered placeholders in every language, including Bulgarian, Danish and Russian.
+Run this from the checkout root after changing labels. Check the 14 UTF-8 catalogues in each of the five localized modules against the English keys and numbered placeholders.
 
 ```sh
 PYTHONPATH="$PWD/Tools/hmi-oncar" python3 -B - <<'PY'
@@ -92,8 +92,10 @@ The worker checks the entire MU1940, MU1988 or MU1989 receiver set, not just the
 
 ## Verify and package
 
+USB99 uses the head unit renderer and factory cluster encoder for Android Auto navigation. See the [Android Auto renderer sources and dependencies](Tools/moi3-aa-cluster/README.md). The separate direct-feed experiment has only been checked offline.
+
 1. Run focused tests for the changed code. For a release rebuild, compare the affected JAR entries and module inventory with the reference package. Use the release-specific verifier when one is available.
-2. Package an offline candidate with a separately supplied release builder for the matching release. The builder owns module order, dependency declarations, hashes and the package manifest. A full USB distribution also requires the factory carrier, native Android Auto components, supplier artwork and resources, and any inherited inputs identified in the release notes.
+2. Package an offline candidate with a separately supplied release builder for the matching release. The builder owns module order, dependency declarations, hashes and the package manifest. A full USB distribution also requires the factory carrier, native Android Auto and CarPlay components, supplier artwork and resources, and any inherited inputs identified in the release notes.
 3. Check discovery and linkage on the target ARM Java runtime. Set `CANDIDATE_HMI` to the writable local candidate directory containing `loader.jar`, `manifest.json`, `modules.properties` and `modules/`.
 
    ```sh

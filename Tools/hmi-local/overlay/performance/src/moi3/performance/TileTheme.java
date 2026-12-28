@@ -91,8 +91,6 @@ final class TileTheme {
                 return false;
             }
             boolean face = faceMode(item, mode);
-            boolean instrumentFace = mode == TileThemeSettings.THEME_RING && ThemeLayouts.instrumentFace(kind)
-                && TileThemeSettings.dialFace() != DialFace.BLANK;
             if (panel == null) panel = attach(item);
             if (!item.themeHidden) activate(item, panel, face);
             else hideClassic(item, face);
@@ -104,6 +102,9 @@ final class TileTheme {
             long now = System.nanoTime() / 1000000L;
             if (!ThemeReadings.fill(kind, item, panel.data, WORDS, panel.palette, panel.state, now))
                 throw new IllegalStateException("no themed layout for kind " + kind);
+            boolean instrumentFace = mode == TileThemeSettings.THEME_RING && ThemeLayouts.instrumentFace(kind)
+                && TileThemeSettings.dialFace() != DialFace.BLANK
+                && !(kind == VehicleReadings.FUEL && panel.data.layout == ThemeData.ROWS2);
             boolean repaint = false;
             float size = 0f, cx = 0f, cy = 0f;
             int top = item.title == null ? 0 : DialLayout.topBelowTitle(item.title.get_y(), item.title.get_height(), item.title.get_lineSpacing());

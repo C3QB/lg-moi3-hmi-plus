@@ -1,6 +1,6 @@
 # Apple CarPlay cluster maps
 
-Imported from [HMI+ PR #92 by keepdying](https://github.com/jilleb/lg-moi3-hmi-plus/pull/92) at [commit 794fb67](https://github.com/keepdying/lg-moi3-hmi-plus/commit/794fb67539ddb3917b5e9b3a89e229461a9c846e). The upstream PR credits [aslaniar/mib3-carplay-cluster](https://github.com/aslaniar/mib3-carplay-cluster) for the secondary display receiver and RTP sender, steering wheel input and renderer polling.
+Integrated from [HMI+ PR #92 by keepdying](https://github.com/jilleb/lg-moi3-hmi-plus/pull/92) through [commit 794fb67](https://github.com/keepdying/lg-moi3-hmi-plus/commit/794fb67539ddb3917b5e9b3a89e229461a9c846e). The upstream PR credits [aslaniar/mib3-carplay-cluster](https://github.com/aslaniar/mib3-carplay-cluster) for the secondary display receiver and RTP sender, steering wheel input and renderer polling.
 
 Open **System settings → HMI+ → Navigation & maps** and choose Apple CarPlay for **Cluster map source**, **Navigation tile source**, or both before connecting the iPhone. The Apple CarPlay settings page provides cluster safe-area presets, custom insets, maneuver-card preferences and **Reconnect CarPlay**.
 

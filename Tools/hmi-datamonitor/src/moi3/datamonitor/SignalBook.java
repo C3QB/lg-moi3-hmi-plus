@@ -12,6 +12,8 @@ public final class SignalBook {
     static final String[] TYRE_TARGET_IDS={TYRE_TARGET_PREFIX+"fl",TYRE_TARGET_PREFIX+"fr",TYRE_TARGET_PREFIX+"rl",TYRE_TARGET_PREFIX+"rr"};
     static final String TYRE_STATUS_PREFIX="tyre.status.";
     static final String[] TYRE_STATUS_IDS={TYRE_STATUS_PREFIX+"fl",TYRE_STATUS_PREFIX+"fr",TYRE_STATUS_PREFIX+"rl",TYRE_STATUS_PREFIX+"rr"};
+    static final String TYRE_BATTERY_PREFIX="tyre.battery.";
+    static final String[] TYRE_BATTERY_IDS={TYRE_BATTERY_PREFIX+"fl",TYRE_BATTERY_PREFIX+"fr",TYRE_BATTERY_PREFIX+"rl",TYRE_BATTERY_PREFIX+"rr"};
     public static final class Signal {
         public final String id,name,source;
         public String raw="--",unit="?",flags="no callback",type="",availability="NOT SUBSCRIBED";
