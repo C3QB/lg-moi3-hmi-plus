@@ -2,6 +2,8 @@
 
 Use this guide to compile HMI+ from source. For installation, download the complete USB package from [HMI+ Releases](https://github.com/jilleb/lg-moi3-hmi-plus/releases).
 
+For the pinned HMI+ v1.3 MU1940 build, see [Rebuilding the MU1940 release](docs/MU1940-SOURCE.md).
+
 Use a reference package that matches the source checkout and the supplier files for the supported firmware.
 
 ## Set up a local build
