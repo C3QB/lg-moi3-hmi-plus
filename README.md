@@ -4,7 +4,7 @@
 
 HMI+ brings features we believe should have been there from the factory to the MOI3 infotainment system in SEAT and CUPRA cars. We aim to stay as close as possible to the factory look and feel, using native controls, layouts and interactions so the additions feel at home.
 
-This beta brings together custom desktop instruments, Android Auto maps in the digital cockpit and Home screen, instrument personalization, ambient RGB colours and additional vehicle preferences.
+This beta brings together custom desktop instruments, Android Auto and Apple CarPlay maps in the digital cockpit and Home screen, instrument personalization, ambient RGB colours and additional vehicle preferences.
 
 [Download HMI+ from Releases](https://github.com/jilleb/lg-moi3-hmi-plus/releases) · [Explore the full feature gallery](FEATURES.MD) · [Build guide](BUILD.md) · [Extend HMI+](docs/EXTENDING.md) · [How vehicle data reaches the tiles](docs/VEHICLE-DATA.md)
 
@@ -33,13 +33,13 @@ Support is limited to the SEAT/CUPRA configuration above. **Do not install this 
 ## New in v1.3
 
 - Open **System settings → HMI+ → Customization** to personalize the [start screen](FEATURES.MD#start-screen) or [edit one skin at a time](FEATURES.MD#skin-resources). HMI+ exports editable PNGs and rebuilds the selected skin on import.
-- Choose separate [welcome and goodbye sounds](FEATURES.MD#welcome-and-goodbye-sounds) from USB.
+- Import or export [welcome and goodbye sounds](FEATURES.MD#welcome-and-goodbye-sounds) on USB.
 - Choose **Standard**, **Ring** or **Bar** for your instruments.
 - Add **Launch timer**, **Signal Scope**, **Picture Frame** or **HMI Monitor** to Home.
 - Compare cluster speed with real vehicle speed, see instant consumption and check engine warm-up at a glance.
-- Choose kW or hp for power readings and select the speed source for Shift light and Launch timer.
-- Try **CarPlay cluster maps** on firmware 1989.
-- HMI+ now supports [12 languages](#supported-languages), including Danish and Russian.
+- Choose kW, hp or PS for power readings and select the speed source for Shift light and Launch timer.
+- Choose separate map sources for the digital cockpit and Home, including **Apple CarPlay**.
+- HMI+ now supports [14 languages](#supported-languages), including Bulgarian and Ukrainian.
 
 | Ring | Signal Scope | Picture Frame |
 | --- | --- | --- |
@@ -51,7 +51,7 @@ Support is limited to the SEAT/CUPRA configuration above. **Do not install this 
 
 ### Custom desktop tiles
 
-Choose from [12 tile groups and 41 pages](FEATURES.MD#custom-desktop-tiles) across **nine Home slots**. Use the factory tile picker to choose a group, swipe vertically through its pages, and swipe horizontally between Home pages. HMI+ remembers your selections.
+Choose from [12 tile groups and 45 pages](FEATURES.MD#custom-desktop-tiles) across **nine Home slots**. Use the factory tile picker to choose a group, swipe vertically through its pages, and swipe horizontally between Home pages. HMI+ remembers your selections.
 
 To start over, choose **System settings → HMI+ → Display & tiles → Clear custom tile settings**. Confirming replaces custom tiles with factory Car tiles and resets tile preferences.
 
@@ -59,10 +59,10 @@ To start over, choose **System settings → HMI+ → Display & tiles → Clear c
 | --- | --- |
 | Performance | Boost pressure, G-meter, Power, Brake pressure, Accelerator position, Relative boost, Engine power, Absolute boost, Tachometer and Shift light. The Tachometer has a 6,500 RPM redline; Shift light adds a progressive RPM bar, an adjustable yellow warning and a blinking red shift cue. |
 | Temperatures | Gearbox oil, coolant and engine oil gauges, plus a combined overview. |
-| Tyres | Measured pressures, recommended targets, available wheel temperatures and tyre-pressure warnings around a car graphic. |
-| Electrical | Battery voltage, HV battery state of charge and Electric energy. |
+| Tyres | Measured pressures, recommended targets, available wheel temperatures and tyre-pressure warnings, plus sensor battery life with patched TPMS firmware. |
+| Electrical | Battery voltage, HV battery state of charge, electric energy and charging current. |
 | Offroad | Altitude, steering-wheel angle, compass, yaw rate and front-wheel angle. |
-| Car | Fuel level, Speed, Real vehicle speed, Torque, Instant consumption and short- and long-term fuel and battery consumption. |
+| Car | Range, engine oil level, fuel level, Speed, Real vehicle speed, Torque, Instant consumption and short- and long-term fuel and battery consumption. |
 | Launch timer | 0–60, 0–100 and 80–120 km/h times with session bests. |
 | Signal Scope | A rolling graph of two vehicle readings over 10, 30, 60 or 120 seconds. |
 | Picture Frame | Photos and slideshows from the USB stick’s `HMI+/Pictures` folder. |
@@ -85,11 +85,9 @@ To start over, choose **System settings → HMI+ → Display & tiles → Clear c
 
 ### Navigation and vehicle displays
 
-- Experimental **CarPlay** cluster map on firmware **1989**. [How to start and end a session](FEATURES.MD#carplay-cluster-map).
+- Choose Native Navigation, Android Auto or [Apple CarPlay](FEATURES.MD#carplay-cluster-map) independently for the digital cockpit and Home Navigation tile.
+- Adjust [Android Auto position, margins and frame rate](FEATURES.MD#android-auto-settings) or choose a CarPlay safe area, map layout and maneuver card position.
 
-- Android Auto map projection in the **digital cockpit** and the **Home Navigation tile**, alongside the main Android Auto screen.
-- Independent native/Android Auto source selection for the cluster and Navigation tile.
-- Map positioning, margins, presentation and recovery controls.
 - Factory turn guidance, arrival time and remaining distance. Availability depends on the navigation app.
 - Native full-screen **Performance Monitor** and **Offroad Information** screens in the Car menu, with independently selectable instruments.
 
@@ -116,7 +114,7 @@ Scroll to the bottom of **System settings** and select **HMI+**.
 
 ### Supported languages
 
-HMI+ uses the language selected in **System settings → Language**. HMI+ supports **12 languages** — Croatian, Danish, Dutch, English, French, German, Italian, Polish, Portuguese, Romanian, Russian and Spanish.
+HMI+ uses the language selected in **System settings → Language**. HMI+ supports **14 languages** — Bulgarian, Croatian, Danish, Dutch, English, French, German, Italian, Polish, Portuguese, Romanian, Russian, Spanish and Ukrainian.
 
 If a translation is unavailable, HMI+ displays the text in English.
 
@@ -182,10 +180,11 @@ Full removal takes **two runs, separated by a full infotainment reboot**. Stay s
 ## Known issues
 
 - **Vehicle data varies by car.** Engine type, equipment, coding and other vehicle modules affect which readings reach the infotainment system. Missing data can show `--`; hide unavailable pages in **Display & tiles**.
-- **Measured tyre pressures require Direct TPMS.** Indirect tyre monitoring does not provide per-wheel pressure readings. A compatible Direct TPMS retrofit is needed where it was not factory fitted.
+- **Measured tyre pressures require Direct TPMS.** Indirect tyre monitoring does not provide per-wheel pressure readings.
+- **TPMS battery life requires patched TPMS firmware** that forwards sensor battery life to the BAP channel.
 - **The second navigation map depends on the navigation app.** HMI+ cannot show a cluster map that the app does not supply.
 - **Use the USB release as shipped.** Modified packages, including files changed by AI tools, are unsupported. Reproduce problems with a fresh extraction of the official ZIP before reporting them.
-- **Cluster maps can occasionally disconnect**, particularly with an unstable connection or repeated car reboots. Try reconnecting Android Auto.
+- **Cluster maps can occasionally disconnect**, particularly with an unstable connection or repeated car reboots. Try reconnecting your phone.
 - **Waze shows an ETA card on the cluster and Navigation tile.** This is hardcoded into Waze and cannot be fixed by this repository.
 - **Audio, Phone and Full Link may be unavailable immediately after a reboot.** This is a known LG MOI3 issue. Shut down the car, open and close the door, then start the car again. This usually restores these functions.
 
@@ -196,10 +195,15 @@ In case something else went wrong, feel free to create an issue.
 - [ ] Expand supported vehicle-data sources, including live Torque, Outside temperature and Generator load.
 - [ ] Add more useful clocks and dials as vehicle data becomes available.
 
-## Translation contributors
+## Contributors
+
+CarPlay integration by [keepdying](https://github.com/keepdying).
+
+### Translation contributors
 
 | Language | Contributor |
 | --- | --- |
+| Bulgarian | [georgiai1](https://github.com/georgiai1) |
 | Danish | [Kvaek](https://github.com/Kvaek) |
 | French | [tallaabdoul4](https://github.com/tallaabdoul4) |
 | Polish | [Fistacho](https://github.com/Fistacho) |

@@ -62,7 +62,7 @@ The output in `$WORK/classes` contains compiled classes only. Keep the module re
 
 ## Check translations
 
-Run this from the checkout root after changing labels. The five localized modules each require 12 UTF-8 catalogues. Match English keys and numbered placeholders in every language, including Danish and Russian.
+Run this from the checkout root after changing labels. Check all UTF-8 catalogues in each of the five localized modules against the English keys and numbered placeholders. Use the language list for your source checkout. Packaged releases can include additional languages.
 
 ```sh
 PYTHONPATH="$PWD/Tools/hmi-oncar" python3 -B - <<'PY'
@@ -79,7 +79,7 @@ PY
 ## Verify and package
 
 1. Run focused tests for the changed code. For a release rebuild, compare the affected JAR entries and module inventory with the reference package. Use the release-specific verifier when one is available.
-2. Package an offline candidate with a separately supplied release builder for the matching release. The builder owns module order, dependency declarations, hashes and the package manifest. A full USB distribution also requires the factory carrier, native Android Auto components, supplier artwork and resources, and any inherited inputs identified in the release notes.
+2. Package an offline candidate with a separately supplied release builder for the matching release. The builder owns module order, dependency declarations, hashes and the package manifest. A full USB distribution also requires the factory carrier, native Android Auto and CarPlay components, supplier artwork and resources, and any inherited inputs identified in the release notes.
 3. Check discovery and linkage on the target ARM Java runtime. Set `CANDIDATE_HMI` to the writable local candidate directory containing `loader.jar`, `manifest.json`, `modules.properties` and `modules/`.
 
    ```sh
