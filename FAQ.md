@@ -12,10 +12,6 @@ Yes. While parked, open **System settings → HMI+ → Navigation & maps** and c
 
 Direct TPMS provides pressures. Battery life also requires patched TPMS firmware that forwards each sensor’s remaining battery life to the BAP channel.
 
-## Can you support Android mirroring on the cluster?
-
-I can but I won't.
-
 ## Why don't Google Maps or Waze show a full map in my digital cockpit?
 
 Open **System settings → HMI+ → Navigation & maps** and set **Cluster map source** to **Android Auto**. The Home Navigation tile has its own source setting. The navigation app on your phone must supply a secondary map to display in the cockpit. Waze supplies an ETA card there and in the Home Navigation tile. Cockpit projection is limited to navigation. See [Android Auto and navigation](FEATURES.MD#android-auto-and-navigation).

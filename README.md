@@ -1,14 +1,14 @@
 ![HMI+](images/hmi-plus-header.png)
 
-# HMI+ v1.3 development
+# HMI+ v1.3
 
 HMI+ brings features we believe should have been there from the factory to the MOI3 infotainment system in SEAT and CUPRA cars. We aim to stay as close as possible to the factory look and feel, using native controls, layouts and interactions so the additions feel at home.
 
-This beta brings together custom desktop instruments, Android Auto and Apple CarPlay maps in the digital cockpit and Home screen, instrument personalization, ambient RGB colours and additional vehicle preferences.
+HMI+ adds custom instruments, Android Auto and Apple CarPlay maps in the digital cockpit and Home screen, instrument personalization, ambient RGB colours and additional vehicle preferences.
 
 [Download HMI+ from Releases](https://github.com/jilleb/lg-moi3-hmi-plus/releases) · [Explore the full feature gallery](FEATURES.MD) · [Build guide](BUILD.md) · [Extend HMI+](docs/EXTENDING.md) · [How vehicle data reaches the tiles](docs/VEHICLE-DATA.md)
 
-**HMI+ is free and is not for sale.** This guide covers v1.3 development. Download the installer from [GitHub Releases](https://github.com/jilleb/lg-moi3-hmi-plus/releases).
+**HMI+ is free and is not for sale.** Download the installer from [GitHub Releases](https://github.com/jilleb/lg-moi3-hmi-plus/releases).
 
 ## Support the development of this repository
 
@@ -24,7 +24,7 @@ Supported configuration:
 | --- | --- |
 | Platform | `MQB37_SE_HIGH_EU` |
 | HMI | `H42.325.153` |
-| Firmware | **1988 and 1989 — confirmed compatible** |
+| Firmware | **1988 and 1989** |
 
 Support is limited to the SEAT/CUPRA configuration above. **Do not install this on Volkswagen, Škoda or Audi:** they use a different HMI.
 
@@ -116,7 +116,7 @@ Scroll to the bottom of **System settings** and select **HMI+**.
 
 HMI+ uses the language selected in **System settings → Language**. HMI+ supports **14 languages** — Bulgarian, Croatian, Danish, Dutch, English, French, German, Italian, Polish, Portuguese, Romanian, Russian, Spanish and Ukrainian.
 
-If a translation is unavailable, HMI+ displays the text in English. In USB99 this includes some Ukrainian navigation and CarPlay labels.
+If a translation is unavailable, HMI+ displays the text in English. Some Ukrainian navigation and CarPlay labels use English.
 
 See [FEATURES.MD](FEATURES.MD) for the detailed descriptions and screenshot gallery.
 
@@ -189,11 +189,6 @@ Full removal takes **two runs, separated by a full infotainment reboot**. Stay s
 - **Audio, Phone and Full Link may be unavailable immediately after a reboot.** This is a known LG MOI3 issue. Shut down the car, open and close the door, then start the car again. This usually restores these functions.
 
 In case something else went wrong, feel free to create an issue.
-
-## TODO
-
-- [ ] Expand supported vehicle-data sources, including live Torque, Outside temperature and Generator load.
-- [ ] Add more useful clocks and dials as vehicle data becomes available.
 
 ## Contributors
 

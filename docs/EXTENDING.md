@@ -4,7 +4,7 @@ Start with the matching reference package and supplier JARs from the [build guid
 
 ## Create a Home tile page or family
 
-A **page** is one view you swipe to inside a tile. A **family** is a separate choice in the Home tile picker. For example, the Car picker choice has the internal family label `Vehicle`. [NativeTileSpec.java](../Tools/hmi-local/overlay/performance/src/moi3/performance/NativeTileSpec.java)
+A **page** is one view you swipe to inside a tile. A **family** is a separate choice in the Home tile picker. In the code, the Car family is named `Vehicle`. [NativeTileSpec.java](../Tools/hmi-local/overlay/performance/src/moi3/performance/NativeTileSpec.java)
 
 ### Add a page to an existing family
 
@@ -20,7 +20,7 @@ Build the native view and page masters before framework initialization. Let the 
 
 Check the availability policy in `PerformanceExtension` when adding a picker family. A release can carry a feature JAR and still hide its family from the picker. Use the active skin profile from `HostedTileSkin` for native resources and verify the family on each supported skin. [PerformanceExtension.java](../Tools/hmi-local/overlay/performance/src/moi3/performance/PerformanceExtension.java) · [HostedTileSkin.java](../Tools/hmi-local/overlay/performance/src/moi3/performance/HostedTileSkin.java)
 
-Check the picker, vertical page swipes, horizontal Home swipes and restoration across restarts. Exercise all nine slots, especially the outer edges, in **Standard**, **Ring** and **Bar**. Check title visibility, long labels, units and min/max markers. Run the [translation check](../BUILD.md#check-translations) before packaging. In the simulator, exercise valid readings, unavailable values, unit changes and leaving or covering Home. Confirm that the page releases its signal demand when it is hidden.
+Release a page’s signal demand when the page is hidden. Run the [translation check](../BUILD.md#check-translations) after changing labels.
 
 ## Read vehicle data from RSI
 
@@ -30,9 +30,9 @@ RSI data arrives as resources containing named records. For a new signal, establ
 
 1. Check the [vehicle data guide](VEHICLE-DATA.md) for a suitable reading. Reuse an existing identifier only if its meaning and units match.
 2. Request the reading while the page is visible. Use [LiveTileSource.java](../Tools/hmi-local/overlay/performance/src/moi3/performance/LiveTileSource.java) for the value and [VehicleReadings.java](../Tools/hmi-local/overlay/performance/src/moi3/performance/VehicleReadings.java) for display conventions.
-3. Preserve the source timestamp and validity. A late initial read must never overwrite a newer update. Test valid zero, missing and stale readings, unexpected units, out-of-range values and leaving the page.
+3. Preserve the source timestamp and validity. A late initial read must never overwrite a newer update. Treat a valid zero as a reading and use `--` when the source has no usable value.
 
-## Build and check an injectable Java module
+## Build a Java module
 
 The HMI+ loader discovers separate JARs. Each module declares its ID, API version, entry class and supplier main JAR hash in `META-INF/MANIFEST.MF`. The loader calls a public static `void tick()` on the HMI event thread. Keep callbacks short and make registration safe to repeat as factory services become available. Add a `Moi3-Module-Requires` entry for any HMI+ module dependency. The loader checks dependencies, duplicate classes and the target hash. [ModuleDiscovery.java](../Tools/hmi-oncar/src/moi3/oncar/ModuleDiscovery.java) · [ModuleRegistry.java](../Tools/hmi-oncar/src/moi3/oncar/ModuleRegistry.java)
 
@@ -78,4 +78,4 @@ java -cp "$CP" moi3.oncar.OnCarMain --discover \
 grep -F 'ACCEPTED developer-example ' "$WORK/example-discovery/discovery-report.txt"
 ```
 
-Discovery validates the manifest and entry class without starting the HMI or calling `tick()`. Keep a standalone module's JAR limited to its own classes and resources. For a tile family, check discovery with the complete matching module set so dependencies are present. Package changes to existing modules in their owning JARs. Use the separately supplied release builder to assemble the candidate and run the [ARM linkage check](../BUILD.md#verify-and-package) before simulator testing. [OnCarMain.java](../Tools/hmi-oncar/src/moi3/oncar/OnCarMain.java) · [module_tools.py](../Tools/hmi-oncar/module_tools.py)
+Discovery validates the manifest and entry class without starting the HMI or calling `tick()`. Keep a standalone module's JAR limited to its own classes and resources. For a tile family, check discovery with the complete matching module set so dependencies are present. Package changes to existing modules in their owning JARs. See [Packaging](../BUILD.md#packaging) for the installer requirements. [OnCarMain.java](../Tools/hmi-oncar/src/moi3/oncar/OnCarMain.java) · [module_tools.py](../Tools/hmi-oncar/module_tools.py)
