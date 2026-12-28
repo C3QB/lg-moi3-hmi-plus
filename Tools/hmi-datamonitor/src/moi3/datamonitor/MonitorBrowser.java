@@ -2,22 +2,29 @@ package moi3.datamonitor;
 
 import java.util.*;
 
-/** Bounded ten-row viewport; catalogue is filtered only when controls change. */
+/** Paged viewport; catalogue is filtered only when controls change. */
 public final class MonitorBrowser {
     private static final String[] SCOPES={"Core","Vehicle","All","Observed","MCU"};
-    private final Catalog catalog;private int scope,page;private String query="",group="All";
+    private final Catalog catalog;private int scope,page,pageSize=10;private String query="",group="All";
     private List<Catalog.Entry> filtered=Collections.emptyList();private boolean dirty=true;
     private SignalBook previousBook;private long observedVersion=-1;
     public MonitorBrowser(Catalog catalog){this.catalog=catalog;}
+    public String[] scopes(){return SCOPES.clone();}
+    int pageSize(){return pageSize;}
+    void pageSize(int size){if(pageSize!=size){pageSize=size;page=0;}}
     public String scope(){return SCOPES[scope];}public String query(){return query;}public String group(){return group;}
     public void search(String text){query=text.toLowerCase(Locale.ROOT).trim();if(scope==0)scope=2;page=0;dirty=true;}
     public void scope(String name){for(int i=0;i<SCOPES.length;i++)if(SCOPES[i].equalsIgnoreCase(name)){scope=i;group="All";if(i==0)query="";page=0;dirty=true;return;}}
     public void cycleScope(){scope(SCOPES[(scope+1)%SCOPES.length]);}
     public void nextGroup(){
-        List<String> groups=new ArrayList<String>(groups());int index=groups.indexOf(group);group=groups.get((index+1)%groups.size());
-        if(scope==0)scope=2;page=0;dirty=true;
+        List<String> groups=new ArrayList<String>(groups());int index=groups.indexOf(group);selectGroup(groups.get((index+1)%groups.size()));
     }
-    public Set<String> groups(){Set<String> result=new TreeSet<String>();for(Catalog.Entry e:catalog.entries)if(scope!=4||"MCU".equals(e.layer))result.add(e.group());
+    public void selectGroup(String name){
+        if(!groups().contains(name))return;
+        if(scope==0&&!"All".equals(name))scope=2;
+        group=name;page=0;dirty=true;
+    }
+    public Set<String> groups(){Set<String> result=new TreeSet<String>();for(Catalog.Entry e:catalog.entries)if((scope!=4||"MCU".equals(e.layer))&&(scope!=1||e.vehicle))result.add(e.group());
         Set<String> all=new LinkedHashSet<String>();all.add("All");all.addAll(result);return all;}
     public List<Catalog.Entry> entries(SignalBook book) {
         if(dirty||scope==3&&(previousBook!=book||observedVersion!=book.observedRevision())){List<Catalog.Entry> result=new ArrayList<Catalog.Entry>();
@@ -32,13 +39,13 @@ public final class MonitorBrowser {
         return filtered;
     }
     public int page(){return page;}public int total(SignalBook book){return scope==0?10:entries(book).size();}
-    public int pages(SignalBook book){return Math.max(1,(total(book)+9)/10);}
+    public int pages(SignalBook book){return Math.max(1,(total(book)+pageSize-1)/pageSize);}
     public void move(int delta,SignalBook book){page=Math.floorMod(page+delta,pages(book));}
-    public int offset(SignalBook book){page=Math.min(page,pages(book)-1);return page*10;}
+    public int offset(SignalBook book){page=Math.min(page,pages(book)-1);return page*pageSize;}
     Catalog.Entry entry(int row,SignalBook book){List<Catalog.Entry> e=entries(book);int i=offset(book)+row;return i<e.size()?e.get(i):null;}
     List<Catalog.Entry> visibleEntries(SignalBook book) {
         List<Catalog.Entry> result=new ArrayList<Catalog.Entry>();
-        if(!"Core".equals(scope()))for(int row=0;row<10;row++){Catalog.Entry e=entry(row,book);if(e!=null)result.add(e);}
+        if(!"Core".equals(scope()))for(int row=0;row<pageSize;row++){Catalog.Entry e=entry(row,book);if(e!=null)result.add(e);}
         return result;
     }
     Set<String> visibleIds(SignalBook book) {

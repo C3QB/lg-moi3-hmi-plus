@@ -26,9 +26,27 @@ public final class DataMonitor {
         return !Boolean.getBoolean("moi3.oncar")&&System.getProperty("moi3.local.root")!=null;
     }
     private static MonitorScreen simulatorMonitor;
+    private static MonitorSettings settingsMonitor;
+
+    public static MonitorSettings openSettingsMonitor()throws Exception {
+        if(!prepareMonitor())return null;
+        settingsMonitor=new MonitorSettings(catalog,browser);
+        settingsMonitor.open();
+        return settingsMonitor;
+    }
+    static SignalBook settingsBook(){return selected;}
+    static String settingsOrigin(){return origin;}
 
     public static de.vw.mib.widgets.Container openHostedMonitor(int width,int height,Runnable close)throws Exception {
-        if(browser==null)return null;
+        if(!prepareMonitor())return null;
+        browser.pageSize(10);
+        simulatorMonitor=new MonitorScreen(width,height,close,catalog,browser);
+        simulatorMonitor.update(selected,origin);
+        return simulatorMonitor;
+    }
+
+    private static boolean prepareMonitor()throws Exception {
+        if(browser==null)return false;
         if(simulatorMonitorEnabled()) {
             simulatorControls();
             if(selected==live) {
@@ -41,11 +59,9 @@ public final class DataMonitor {
         } else if(Boolean.getBoolean("moi3.oncar")) {
             selected=live;
             origin="LIVE VEHICLE OBSERVATIONS";
-        } else return null;
-        browser.search("");browser.scope("MCU");
-        simulatorMonitor=new MonitorScreen(width,height,close,catalog,browser);
-        simulatorMonitor.update(selected,origin);
-        return simulatorMonitor;
+        } else return false;
+        browser.search("");browser.scope("All");
+        return true;
     }
 
     public static void closeHostedMonitor(de.vw.mib.widgets.Container screen){
@@ -54,10 +70,13 @@ public final class DataMonitor {
 
     private static final SignalBook live=new SignalBook(),demo=new SignalBook();
     private static final VehicleSources sources=new VehicleSources(live);
+    private static final RangeEnergySource rangeEnergy=new RangeEnergySource(live);
+    private static final VehicleLevelSources vehicleLevels=new VehicleLevelSources(live);
     private static final TileUnits tileUnits=new TileUnits();
     private static final TyreTemperatures tyreTemperatures=new TyreTemperatures(live);
     private static final PropulsionTemperatures propulsionTemperatures=new PropulsionTemperatures(live);
     private static final RsiVehicleSources rsiVehicle=new RsiVehicleSources(live);
+    private static final SampledDriveTorque sampledDriveTorque=new SampledDriveTorque(live);
     private static final AudioRpmSource audioRpm=new AudioRpmSource(live);
     private static final ScreenSignals screenSignals=new ScreenSignals(live);
     private static final ScreenNavigation screenNavigation=new ScreenNavigation(live);
@@ -82,7 +101,14 @@ public final class DataMonitor {
     public static void configureHostedEntry(int slot,String label,int bitmap,String app){
         CarStatusEntry entry=slot==3?monitorEntry:slot==4?controlEntry:null;if(entry==null)throw new IllegalArgumentException("Car screen slot");entry.hosted(app);entry.label(label);entry.icon(bitmap);
     }
-    public static void openMonitor(){if(!DEBUG_SCREENS)return;clearExternal();rsiShown=false;panelShown=false;shown=true;}
+    public static boolean requestNativeSettings(){
+        try{
+            Class.forName("moi3.performance.HmiPlusSettings").getMethod("requestDataMonitor").invoke(null);
+            return true;
+        }catch(ClassNotFoundException|NoSuchMethodException absent){return false;}
+        catch(ReflectiveOperationException failure){System.err.println("[DATA MONITOR] Settings launch failed: "+failure);return false;}
+    }
+    public static void openMonitor(){if(!DEBUG_SCREENS)return;clearExternal();rsiShown=false;panelShown=false;shown=!requestNativeSettings();}
     public static void openControlPanel(){if(!DEBUG_SCREENS)return;clearExternal();rsiShown=false;shown=false;panelShown=true;}
     public static void configureControlEntry(String label,Runnable open){controlEntry.label(label);controlOverride=open;}
     public static void configureControlEntry(String label,int bitmapIcon,Runnable open){controlEntry.icon(bitmapIcon);configureControlEntry(label,open);}
@@ -92,7 +118,8 @@ public final class DataMonitor {
     public static void dismissExternalScreen(String owner){if(externalSelected(owner))clearExternal();}
     public static void externalScreen(String owner,boolean visible,String[] ids){if(externalSelected(owner))externalScreen(visible,ids);}
     public static void hideScreens(){rsiShown=false;panelShown=false;shown=false;}
-    public static boolean screenOpen(){return shown||rsiShown||panelShown||simulatorMonitor!=null;}
+    public static boolean settingsMonitorOpen(){return settingsMonitor!=null&&settingsMonitor.openPage();}
+    public static boolean screenOpen(){return shown||rsiShown||panelShown||simulatorMonitor!=null||settingsMonitorOpen()||VehicleSignalScreen.active()!=null;}
     public static void externalScreen(boolean visible,String[] ids){
         externalVisible=visible;externalUpdated=System.nanoTime()/1000000;
         externalDemand=visible?new HashSet<String>(Arrays.asList(ids)):Collections.<String>emptySet();
@@ -162,16 +189,22 @@ public final class DataMonitor {
         // A replaced/detached desktop root may disappear from getCurrentViews without a Close touch.
         for(WeakReference<ControlPanelScreen> reference:panels.values()){ControlPanelScreen panel=reference.get();if(panel!=null&&!updatedPanels.contains(panel))panel.cancelQueued();}
         if(System.nanoTime()/1000000-externalUpdated>=TileFeed.LEASE_MS){externalVisible=false;externalDemand=Collections.emptySet();}
+        boolean settingsOpen=settingsMonitorOpen();
+        boolean settingsRows=settingsOpen&&settingsMonitor.showingReadings()&&selected==live;
+        covered|=settingsOpen;
         Set<String> ids=new HashSet<String>(rows?browser.visibleIds(live):Collections.<String>emptySet());
+        if(settingsRows)ids.addAll(settingsMonitor.visibleIds(live));
         if(externalVisible)ids.addAll(externalDemand);
         TileFeed.monitor(covered||externalVisible,ids);
         rsiProbe.reconcile(probeVisible);
         Set<String> nativeDemand=SportSources.expand(TileFeed.demand());
         nativeDemand.retainAll(NATIVE_SOURCE_IDS);
-        sources.reconcile(nativeDemand);propulsionTemperatures.reconcile(TileFeed.demand());screenSignals.reconcile(TileFeed.demand());screenNavigation.reconcile(TileFeed.demand());
+        sources.reconcile(nativeDemand);rangeEnergy.reconcile(TileFeed.demand());propulsionTemperatures.reconcile(TileFeed.demand());screenSignals.reconcile(TileFeed.demand());screenNavigation.reconcile(TileFeed.demand());
+        vehicleLevels.reconcile(TileFeed.demand());
         tyreTemperatures.reconcile(TileFeed.demand());rsiVehicle.reconcile(TileFeed.demand());
+        sampledDriveTorque.reconcile(TileFeed.demand(),VehicleSources.now());
         tileUnits.reconcile(!TileFeed.demand().isEmpty());
-        Collection<Catalog.Entry> declarations=rows?browser.visibleEntries(live):logger.window(VehicleSources.now(),covered||externalVisible,homeUp);
+        Collection<Catalog.Entry> declarations=settingsRows?settingsMonitor.visibleEntries(live):rows?browser.visibleEntries(live):logger.window(VehicleSources.now(),covered||externalVisible,homeUp);
         List<Catalog.Entry> apiEntries=new ArrayList<>();
         for(Catalog.Entry entry:declarations)if(!"MCU".equals(entry.layer))apiEntries.add(entry);
         expanded.reconcile(apiEntries);

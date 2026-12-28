@@ -24,16 +24,19 @@ public final class VehicleControls {
     private static final String[] BOOL={"Off","On"};
     static {
         String mfa=SETTINGS+"mfa.CarSettingsMfaAPI";
-        add(bool("mfa.digitalSpeed","Digital speed",mfa,"IsDigitalSpeedOn","setDigitalSpeed"));
-        add(bool("mfa.oilTemperature","Oil temperature",mfa,"IsOilTemperatureOn","setOilTemperature"));
+        String kombiView=VIEW+"kombi.CarKombiViewOptionsAPI";
+        add(bool("mfa.digitalSpeed","Digital speed",mfa,"IsDigitalSpeedOn","setDigitalSpeed").cap(kombiView,"BC","DigitalSpeed"));
+        add(bool("mfa.oilTemperature","Oil temperature",mfa,"IsOilTemperatureOn","setOilTemperature").cap(kombiView,"BC","OilTemperature"));
         add(bool("mfa.coolantTemperature","Coolant temperature",mfa,"IsCoolantTemperatureOn","setCoolantTemperature"));
         add(bool("mfa.currentConsumption","Current consumption",mfa,"IsCurrentConsumptionOn","setCurrentConsumption"));
         add(bool("mfa.averageConsumption","Average consumption",mfa,"IsAverageConsumptionOn","setAverageConsumption"));
         add(bool("mfa.averageSpeed","Average speed",mfa,"IsAverageSpeedOn","setAverageSpeed"));
         add(bool("mfa.travelTime","Travel time",mfa,"IsTimeOn","setTime"));
         add(bool("mfa.distance","Travel distance",mfa,"IsDistanceOn","setDistance"));
-        add(bool("mfa.ecoTips","Eco live tips",mfa,"IsEcoLiveTipsOn","setEcoLiveTips"));
-        add(bool("mfa.signAssist","Sign-assist display",mfa,"IsSignAssistOn","setSignAssist"));
+        add(bool("mfa.ecoTips","Eco live tips",mfa,"IsEcoLiveTipsOn","setEcoLiveTips").cap(kombiView,"BC","LifeTipsDisplay"));
+        add(bool("mfa.signAssist","Sign-assist display",mfa,"IsSignAssistOn","setSignAssist").cap(kombiView,"BC","VzaMFA"));
+        add(bool("mfa.ecoComfort","Comfort consumers display",mfa,"IsEcoComfortOn","setEcoComfort").cap(kombiView,"BC","ConsumerDisplay"));
+        add(bool("mfa.towBarLoad","Tow-bar load display",mfa,"IsTowBarLoadOn","setTowBarLoad").cap(kombiView,"BC","AstaMFA"));
 
         String light=SETTINGS+"light.CarSettingsLightAPI";
         String lightView=VIEW+"light.CarLightViewOptionsAPI";
@@ -83,6 +86,8 @@ public final class VehicleControls {
         add(bool("comfort.mirrorFold","Fold mirrors when locking",mirrors,"MirrorFolding","setMirrorFolding").cap(comfortView,"Mirror","MirrorFolding"));
         add(bool("comfort.mirrorLower","Mirror lowering in reverse",mirrors,"MirrorLowering","setMirrorLowering").cap(comfortView,"Mirror","MirrorLowering"));
         add(bool("comfort.mirrorSync","Synchronized mirror adjustment",mirrors,"MirrorSyncAdjust","setMirrorSyncAdjust").cap(comfortView,"Mirror","MirrorSyncAdjust"));
+        add(bool("comfort.mirrorDimming","Automatic mirror dimming",mirrors,"MirrorDimming","setMirrorDimming").cap(comfortView,"Mirror","MirrorDimming"));
+        add(bool("comfort.mirrorHeating","Mirror heating",mirrors,"MirrorHeating","setMirrorHeating").cap(comfortView,"Mirror","MirrorHeating"));
         String wipers=SETTINGS+"wipers.CarSettingsWipersAPI";
         add(bool("comfort.rainSensor","Rain sensor",wipers,"IsRainSensorOn","setRainSensor").cap(comfortView,"Wiper","WiperRainSensorOnOff"));
         add(bool("comfort.rearWiper","Rear wiping in reverse",wipers,"IsRearWipingOn","setRearWiping").cap(comfortView,"Wiper","WiperRearWiping"));
@@ -90,6 +95,9 @@ public final class VehicleControls {
         add(bool("comfort.autoLock","Automatic locking",doors,"IsAutomaticLockingOn","setAutomaticLocking").cap(comfortView,"DoorLocking","AutoLock"));
         add(bool("comfort.autoUnlock","Automatic unlocking",doors,"IsAutomaticUnlockingOn","setAutomaticUnlocking").cap(comfortView,"DoorLocking","AutoUnlock"));
         add(bool("comfort.rainClosing","Rain closing",doors,"IsRainProtectionSystemOn","setRainProtectionSystem").cap(comfortView,"DoorLocking","RainClosing"));
+        add(bool("comfort.windowAutoClose","Close windows when locking",doors,"IsWindowsCloseAutomaticallyWhenLockingOn","setWindowsCloseAutomaticallyWhenLocking").cap(comfortView,"DoorLocking","WindowAutoClose"));
+        add(bool("comfort.keyless","Keyless entry",doors,"IsKeylessGoOn","setKeylessGo").cap(comfortView,"DoorLocking","Keyless"));
+        add(bool("comfort.easyOpen","Hands-free boot opening preference",doors,"IsEasyOpenOn","setEasyOpen").cap(comfortView,"DoorLocking","BootOpen"));
     }
     private VehicleControls(){}
     public static List<Control> controls(){return Collections.unmodifiableList(CONTROLS);}

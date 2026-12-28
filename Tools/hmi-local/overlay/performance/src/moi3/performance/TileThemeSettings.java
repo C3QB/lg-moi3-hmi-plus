@@ -18,8 +18,6 @@ final class TileThemeSettings {
     static final int AMBIENT_NEEDLE=6;
     static final int DRIVE_PROFILE_NEEDLE=7;
     static final int DEFAULT_NEEDLE=2;
-    static final int FILL_ARC=1;
-    static final String[] POINTER_TYPE_LABELS={"Pointer","Fill arc"};
     static final String[] TICK_LABELS={"Standard","Fine","Minimal"};
     private static String dialId=DEFAULT_THEME;
     private static DialFace dialFace=DialFace.BLANK;
@@ -28,11 +26,11 @@ final class TileThemeSettings {
     private static boolean showMinMax=true;
     private static boolean hideTitles;
     private static boolean customNeedle;
-    private static int needle,pointerType,ticks;
+    private static int needle,ticks;
     /** Tile theme: the optional alternative tile look. Standard is the default and draws exactly the original pages. */
     static final int THEME_STANDARD=0,THEME_RING=1,THEME_BARS=2;
     static final String[] THEME_KEYS={"standard","ring","bars"};
-    static final String[] THEME_LABELS={"Standard","Ring","Bars"};
+    static final String[] THEME_LABELS={"Standard","Ring","Bar"};
     private static int tileTheme;
     /** State colours of Ring and Bars: Traffic light is the default; Accent draws "in range" in the pointer colour. */
     static final int STATES_TRAFFIC=0,STATES_ACCENT=1;
@@ -43,7 +41,8 @@ final class TileThemeSettings {
     private static String scopeFirst=SignalScopePage.DEFAULT_FIRST,scopeSecond=SignalScopePage.DEFAULT_SECOND;
     private static int scopeWindow=1;
     private static boolean shiftUsesClusterSpeed,launchUsesClusterSpeed;
-    private static boolean powerInHorsepower;
+    static final String[] POWER_UNITS={"kW","hp","PS"};
+    private static int powerUnit;
     static final int[] PICTURE_SECONDS={5,10,15,30,60};
     private static int pictureDuration=2;
     private static String pausedPicture="";
@@ -73,7 +72,6 @@ final class TileThemeSettings {
     static synchronized void togglePage(int kind){load();hiddenPages ^= 1L << kind;save();}
     static synchronized int needle(){load();return needle;}
     static synchronized int selectedNeedle(){load();return customNeedle?needle:0;}
-    static synchronized int pointerType(){load();return pointerType;}
     static synchronized int ticks(){load();return ticks;}
     /** The chosen tile theme (THEME_*); anything unknown reads as Standard. */
     static synchronized int tileTheme(){load();return tileTheme;}
@@ -101,7 +99,6 @@ final class TileThemeSettings {
     static synchronized void setShowMinMax(boolean value){load();if(showMinMax!=value){showMinMax=value;save();}}
     static synchronized void setHideTitles(boolean value){load();if(hideTitles!=value){hideTitles=value;save();}}
     static synchronized void setNeedle(int value){load();if(value>=1&&value<=NEEDLE_LABELS.length&&(needle!=value||!customNeedle)){needle=value;customNeedle=true;save();}}
-    static synchronized void setPointerType(int value){load();if(value>=0&&value<POINTER_TYPE_LABELS.length&&pointerType!=value){pointerType=value;save();}}
     static synchronized void setTicks(int value){load();if(value>=0&&value<TICK_LABELS.length&&ticks!=value){ticks=value;save();}}
     static synchronized int shiftSpeedKind(){
         load();
@@ -124,11 +121,12 @@ final class TileThemeSettings {
         LaunchTimer.cancelInProgress();
         save();
     }
-    static synchronized boolean powerInHorsepower(){load();return powerInHorsepower;}
+    static synchronized int powerUnitIndex(){load();return powerUnit;}
+    static synchronized String powerUnit(){load();return POWER_UNITS[powerUnit];}
     static synchronized void setPowerUnit(int index){
         load();
-        if(index<0||index>1||powerInHorsepower==(index==1))return;
-        powerInHorsepower=index==1;
+        if(index<0||index>=POWER_UNITS.length||powerUnit==index)return;
+        powerUnit=index;
         save();
     }
     static synchronized String scopeSignal(boolean first){load();return first?scopeFirst:scopeSecond;}
@@ -163,10 +161,10 @@ final class TileThemeSettings {
         catch(IOException failure){System.err.println("[TILE THEME] Reset failed: "+failure);return false;}
         dialId=DEFAULT_THEME;dialFace=DialFace.BLANK;background=1;
         showValues=true;showMinMax=true;hideTitles=false;customNeedle=false;
-        needle=DEFAULT_NEEDLE;pointerType=0;ticks=0;tileTheme=THEME_STANDARD;stateColors=STATES_TRAFFIC;hiddenPages=DEFAULT_HIDDEN_PAGES;defaultedPages=LATER_HIDDEN_PAGES;
+        needle=DEFAULT_NEEDLE;ticks=0;tileTheme=THEME_STANDARD;stateColors=STATES_TRAFFIC;hiddenPages=DEFAULT_HIDDEN_PAGES;defaultedPages=LATER_HIDDEN_PAGES;
         scopeFirst=SignalScopePage.DEFAULT_FIRST;scopeSecond=SignalScopePage.DEFAULT_SECOND;scopeWindow=1;
         pictureDuration=2;pausedPicture="";shiftUsesClusterSpeed=false;launchUsesClusterSpeed=false;loaded=true;revision++;
-        powerInHorsepower=false;
+        powerUnit=0;
         LaunchTimer.cancelInProgress();
         return true;
     }
@@ -205,13 +203,14 @@ final class TileThemeSettings {
         dialFace=DialFace.fromId(p.getProperty("dialFace"));
         if(!TileBackgrounds.isAvailable(background)){background=1;migrate=true;}
         showValues=!"false".equals(p.getProperty("showDialValues"));showMinMax=!"false".equals(p.getProperty("showGaugeMinMax"));needle=parse(p.getProperty("needleColor"),NEEDLE_LABELS.length+1);ticks=parse(p.getProperty("tickMode"),TICK_LABELS.length);
-        pointerType=parse(p.getProperty("pointerType"),POINTER_TYPE_LABELS.length);
+        boolean obsoletePointer=p.containsKey("pointerType");
         tileTheme=themeFromKey(p.getProperty("tileTheme"));
         stateColors=statesFromKey(p.getProperty("stateColors"));
         hideTitles=Boolean.parseBoolean(p.getProperty("hideTileTitles"));
         shiftUsesClusterSpeed="cluster".equals(p.getProperty("shift.speedSource"));
         launchUsesClusterSpeed="cluster".equals(p.getProperty("launch.speedSource"));
-        powerInHorsepower="hp".equals(p.getProperty("power.unit"));
+        String storedPowerUnit=p.getProperty("power.unit");
+        for(int i=0;i<POWER_UNITS.length;i++)if(POWER_UNITS[i].equals(storedPowerUnit))powerUnit=i;
         String first = p.getProperty("scope.first", SignalScopePage.DEFAULT_FIRST);
         String second = p.getProperty("scope.second", SignalScopePage.DEFAULT_SECOND);
         if (SignalScopePage.signalIndex(first) < 0) {
@@ -232,7 +231,7 @@ final class TileThemeSettings {
         pausedPicture=p.getProperty("picture.pausedPhoto",oldFixed);
         customNeedle=needle>0;
         if(needle==0){needle=DEFAULT_NEEDLE;if("0".equals(p.getProperty("needleColor")))migrate=true;}
-        if(migrate||defaulted){write();System.err.println(migrate?"[TILE THEME] Migrated dial theme to "+dialId:"[TILE THEME] Added default page visibility");}
+        if(migrate||defaulted||obsoletePointer){write();System.err.println("[TILE THEME] Migrated presentation settings");}
     }
     /** Maps current and legacy theme names onto current ids; null when the name is not a known legacy name. */
     private static String known(String name){
@@ -257,7 +256,6 @@ final class TileThemeSettings {
         Path path=file(),parent=path.getParent();Properties p=new Properties();p.setProperty("schema","4");p.setProperty("dialThemeId",dialId);p.setProperty("backgroundTheme",String.valueOf(background));
         p.setProperty("showDialValues",String.valueOf(showValues));p.setProperty("tickMode",String.valueOf(ticks));
         if(customNeedle)p.setProperty("needleColor",String.valueOf(needle));
-        p.setProperty("pointerType",String.valueOf(pointerType));
         if(tileTheme!=THEME_STANDARD)p.setProperty("tileTheme",THEME_KEYS[tileTheme]);   // the default leaves the file as it was
         if(stateColors!=STATES_TRAFFIC)p.setProperty("stateColors",STATES_KEYS[stateColors]);   // the default leaves the file as it was
         p.setProperty("dialFace",dialFace.id);
@@ -266,7 +264,7 @@ final class TileThemeSettings {
         p.setProperty("hiddenPages",Long.toString(hiddenPages));
         p.setProperty("shift.speedSource",shiftUsesClusterSpeed?"cluster":"real");
         p.setProperty("launch.speedSource",launchUsesClusterSpeed?"cluster":"real");
-        p.setProperty("power.unit",powerInHorsepower?"hp":"kW");
+        p.setProperty("power.unit",POWER_UNITS[powerUnit]);
         p.setProperty("defaultedPages",Long.toString(defaultedPages));
         p.setProperty("scope.first",scopeFirst);p.setProperty("scope.second",scopeSecond);
         p.setProperty("scope.seconds",Integer.toString(SCOPE_WINDOWS[scopeWindow]));

@@ -14,8 +14,10 @@ import de.vw.mib.widgets.params.ContainerParams;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Diagnostic view hosted inside the existing Car Performance app. */
+/** Diagnostic view opened from Expert settings. */
 public final class VehicleSignalScreen extends Container {
+    private static final String OWNER="ExpertSignalTest";
+    private static VehicleSignalScreen active;
     private static final int ROWS = 10, ROW_Y = 106, ROW_HEIGHT = 35;
     private final VehicleSignalProbe probe = new VehicleSignalProbe();
     private final TextArea[][] cells = new TextArea[ROWS][8];
@@ -43,7 +45,7 @@ public final class VehicleSignalScreen extends Container {
         List<WidgetModel> children = new ArrayList<>();
         boolean vehicle = Boolean.getBoolean("moi3.oncar");
         children.add(text("Heading", vehicle ? "Vehicle signal test" : "Vehicle signal test | Simulator", 20, 10, width - 630, 42, 28));
-        children.add(text("Close", "[ Back to gauges ]", width - 200, 10, 190, 42, 22));
+        children.add(text("Close", "[ Back to Expert ]", width - 200, 10, 190, 42, 22));
         paging = text("Page", "", width - 454, 10, 92, 42, 21);
         children.add(paging);
         children.add(text("Previous", "[ Previous ]", width - 596, 10, 135, 42, 21));
@@ -92,6 +94,8 @@ public final class VehicleSignalScreen extends Container {
     }
 
     public void open() {
+        DataMonitor.selectExternalScreen(OWNER);
+        active=this;
         set_visible(true);
         refresh();
     }
@@ -101,6 +105,7 @@ public final class VehicleSignalScreen extends Container {
         painted = lastRefresh = -1;
         selected = page = 0;
         probe.reconcile(false, VehicleSources.now());
+        if(active==this){active=null;DataMonitor.dismissExternalScreen(OWNER);}
     }
 
     public void refresh() {
@@ -112,8 +117,11 @@ public final class VehicleSignalScreen extends Container {
         page = Math.min(page, pages() - 1);
         selected = readings.isEmpty() ? -1 : Math.max(page * ROWS, Math.min(selected, readings.size() - 1));
         showReadings();
+        if(active==this)DataMonitor.externalScreen(OWNER,rendered(),demand());
         repaint();
     }
+
+    public static VehicleSignalScreen active(){return active;}
 
     public boolean rendered() {
         return is_visible() && getAbsAlpha() > 0 && painted >= 0 && VehicleSources.now() - painted < 2000;

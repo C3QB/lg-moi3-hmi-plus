@@ -1,16 +1,20 @@
 package moi3.expert;
 
 import java.util.Arrays;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import moi3.performance.NativeExpertMenu;
 import moi3.performance.NativeExpertMenu.Entry;
+import moi3.performance.HmiPlusSettings;
 
 /** Expert navigation and draft state. The factory settings list owns the widgets. */
 final class ExpertPanel implements NativeExpertMenu.Model {
     static final String[] GROUPS={"cockpit","mfa","lightingasl","drivemode","lighting","ambience","audio","haptics","climate","seats","parking","comfort","navigation","screens","catalogue.charging","catalogue.navrouting","catalogue.map","catalogue.traffic","catalogue.guidance","catalogue.assistance","catalogue.climate","catalogue.light","catalogue.audio","catalogue.display","catalogue.connectivity","catalogue.system","catalogue.actions","dsi","factory.smartlight","factory.roof","factory.seats"};
     static final String[] TITLES={"Cockpit and HUD","Cluster/MFA content","Lighting ASL controls","Driving modes","Advanced lighting","Ambience colours and zones","Audio processing","Input feedback","Climate","Seats","Parking and camera","Comfort","Navigation visualization","All HMI screens","Charging and energy","Navigation and routing","Map renderer","Traffic","Guidance and places","Driver assistance","Additional climate","Additional lighting","Additional audio/haptics","Displays and off-road","Phone and connectivity","System and UI","Actions, resets and diagnostics","All DSI controls","Smart light (local test)","Roof (local test)","Seats (local test)"};
+    private static final String DSI_INVENTORY="dsi.inventory";
+    private static final String DSI_SECTION="dsi.section.";
     private static final String[] RGB={"Red","Green","Blue"};
 
     String group="";
@@ -19,9 +23,14 @@ final class ExpertPanel implements NativeExpertMenu.Model {
     private int revision,draft=-1,rgbDraft;
     private String[] options=new String[0];
     private String error="";
+    private List<String> rootGroups=Arrays.asList(GROUPS);
 
     @Override public void open(String group) {
         ExpertScreens.active=this;
+        rootGroups=new ArrayList<>();
+        if(HmiPlusSettings.signalTestAvailable())rootGroups.add("signal-test");
+        if(HmiPlusSettings.dataMonitorAvailable())rootGroups.add("data-monitor");
+        rootGroups.addAll(Arrays.asList(GROUPS));
         showGroup(group);
     }
 
@@ -55,6 +64,7 @@ final class ExpertPanel implements NativeExpertMenu.Model {
 
     @Override public boolean back() {
         if(selected!=null)resetDraft();
+        else if(inventoryDetail())showGroup(DSI_INVENTORY);
         else if(group.startsWith("dsi."))showGroup("dsi");
         else if(!group.isEmpty())showGroup("");
         else return false;
@@ -64,7 +74,15 @@ final class ExpertPanel implements NativeExpertMenu.Model {
     @Override public String title() {
         if(selected!=null)return selected.label();
         if(group.isEmpty())return "Expert settings";
+        if(group.equals(DSI_INVENTORY))return "DSI / Inventory only";
+        if(inventoryDetail())return "Inventory only / "+group.substring(DSI_INVENTORY.length()+1);
         if(group.startsWith("dsi."))return "DSI / "+group.substring(4);
+        return groupTitle(group);
+    }
+
+    private static String groupTitle(String group){
+        if("signal-test".equals(group))return "Signal test";
+        if("data-monitor".equals(group))return "Data monitor";
         for(int i=0;i<GROUPS.length;i++)if(GROUPS[i].equals(group))return TITLES[i];
         return group;
     }
@@ -72,18 +90,19 @@ final class ExpertPanel implements NativeExpertMenu.Model {
     @Override public int revision(){return revision;}
 
     @Override public int rowCount() {
-        if(group.isEmpty())return GROUPS.length;
+        if(group.isEmpty())return rootGroups.size();
         if(selected==null)return Math.max(controls.size(),1);
-        return 2;
+        return inventoryDetail()?1:2;
     }
 
     @Override public Entry entry(int index) {
-        if(group.isEmpty())return new Entry(TITLES[index],"",true,false);
+        if(group.isEmpty())return new Entry(groupTitle(rootGroups.get(index)),"",true,false);
         if(selected==null) {
             if(controls.isEmpty())return new Entry("No controls available","",false,false);
             Control control=controls.get(index);
             return new Entry(control.label(),currentValue(control),true,false);
         }
+        if(inventoryDetail())return new Entry("Interface declaration",selected.status(),false,false);
         if(index==0)return new Entry("Send request","",canApply(),false);
         String current=rgbEditor()?rgbStatus():currentValue(selected);
         return new Entry(error.isEmpty()?"Current status":error,current,false,false);
@@ -91,17 +110,25 @@ final class ExpertPanel implements NativeExpertMenu.Model {
 
     @Override public void activate(int index) {
         if(index<0||index>=rowCount())return;
-        if(group.isEmpty()){showGroup(GROUPS[index]);return;}
+        if(group.isEmpty()){
+            String next=rootGroups.get(index);
+            if("signal-test".equals(next))HmiPlusSettings.showSignalTest();
+            else if("data-monitor".equals(next))HmiPlusSettings.showDataMonitor();
+            else showGroup(next);
+            return;
+        }
         if(selected==null) {
             if(!controls.isEmpty())choose(controls.get(index));
             return;
         }
-        if(index==0)apply();
+        if(index==0&&!inventoryDetail())apply();
     }
 
     private void choose(Control control) {
-        if(group.equals("dsi")&&control.id().startsWith("dsi.section.")) {
-            showGroup("dsi."+control.id().substring(12));
+        if(group.equals("dsi")&&control.id().equals(DSI_INVENTORY)) {
+            showGroup(DSI_INVENTORY);
+        }else if((group.equals("dsi")||group.equals(DSI_INVENTORY))&&control.id().startsWith(DSI_SECTION)) {
+            showGroup(group+"."+control.id().substring(DSI_SECTION.length()));
         }else if(group.equals("screens")) {
             control.select(0);
         }else {
@@ -116,6 +143,8 @@ final class ExpertPanel implements NativeExpertMenu.Model {
         }
     }
 
+    private boolean inventoryDetail() {return group.startsWith(DSI_INVENTORY+".");}
+
     void previewDraft(String id,int index) {
         for(Control control:controls)if(control.id().equals(id)&&control.available()&&!group.equals("screens")) {
             choose(control);
@@ -129,7 +158,7 @@ final class ExpertPanel implements NativeExpertMenu.Model {
         if(!canApply())return;
         try {
             if(rgbEditor())((RgbControl)selected).sendColor(rgbDraft);
-            else selected.select(draft);
+            else selected.select(draft,options);
             error="";
         }catch(RuntimeException failure){error="Request failed: "+failure.getMessage();}
     }

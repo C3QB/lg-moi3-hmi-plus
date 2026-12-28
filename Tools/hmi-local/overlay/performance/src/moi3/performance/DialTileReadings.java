@@ -49,10 +49,10 @@ final class DialTileReadings {
         return read(feed,kind,true);
     }
     static DialTileReadings read(Map<?,?> feed,int kind,boolean diagnostics){
-        return read(feed,kind,diagnostics,false);
+        return read(feed,kind,diagnostics,"kW");
     }
-    static DialTileReadings read(Map<?,?> feed,int kind,boolean diagnostics,boolean horsepower){
-        String unit=kind==7?DisplayUnits.pressureUnit(field(feed,"pressure.preference"),"bar"):kind==8?"g":kind==9?(horsepower?"hp":"kW"):kind==10?DisplayUnits.altitudeUnit(field(feed,"distance.preference"),"m"):"°";
+    static DialTileReadings read(Map<?,?> feed,int kind,boolean diagnostics,String powerUnit){
+        String unit=kind==7?DisplayUnits.pressureUnit(field(feed,"pressure.preference"),"bar"):kind==8?"g":kind==9?powerUnit:kind==10?DisplayUnits.altitudeUnit(field(feed,"distance.preference"),"m"):"°";
         try{
             double value,angle=0;
             switch(kind){
@@ -61,8 +61,7 @@ final class DialTileReadings {
                     double x=acceleration(feed,"accel.lateral"),y=acceleration(feed,"accel.longitudinal");
                     value=Math.hypot(x,y);if(diagnostics)diagnose(feed,x,y,value);angle=Math.toDegrees(Math.atan2(-x,y));break;
                 case 9:
-                    value=signal(feed,"sport.power","kW");
-                    if(horsepower)value=DisplayUnits.horsepower(value);
+                    value=DisplayUnits.power(signal(feed,"sport.power","kW"),unit);
                     break;
                 case 10:
                     String altitudeUnit=field(feed,"altitude.unit");if(!(altitudeUnit.equals("m")||altitudeUnit.equals("ft")))throw new IllegalArgumentException("Unit");
@@ -77,12 +76,12 @@ final class DialTileReadings {
             return new DialTileReadings(text,unit,value,angle,true);
         }catch(RuntimeException unavailable){return new DialTileReadings("--",unit,Double.NaN,0,false);}
     }
-    static double powerAxisMax(boolean horsepower){
-        return horsepower?DisplayUnits.horsepower(POWER_AXIS_MAX):POWER_AXIS_MAX;
+    static double powerAxisMax(String unit){
+        return DisplayUnits.power(POWER_AXIS_MAX,unit);
     }
     int dialValue(int kind){
         // Vehicle reports positive front-wheel angle for left lock; dial geometry uses positive right.
-        double fraction=kind==7?value/DisplayUnits.pressure(3,"bar",unit):kind==8?value:kind==9?value/powerAxisMax("hp".equals(unit)):kind==11?(800-value)/1600:kind==12?value/360:0;
+        double fraction=kind==7?value/DisplayUnits.pressure(3,"bar",unit):kind==8?value:kind==9?value/powerAxisMax(unit):kind==11?(800-value)/1600:kind==12?value/360:0;
         return (int)Math.round(Math.max(0,Math.min(1,fraction))*1000);
     }
 }

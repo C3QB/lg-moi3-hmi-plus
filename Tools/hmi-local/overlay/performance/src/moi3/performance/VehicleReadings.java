@@ -27,6 +27,14 @@ final class VehicleReadings {
     static final int LONG_CONSUMPTION_PRIMARY=39,LONG_CONSUMPTION_SECONDARY=40;
     static final int CURRENT_CONSUMPTION_PRIMARY=41,CLUSTER_SPEED=53;
     static final int INSTANT_CONSUMPTION=48;
+    static final int CHARGING_CURRENT=54,RANGE=55,OIL_LEVEL=56;
+    static final int TYRE_BATTERY=57;
+    private static final List<String> TYRE_BATTERY_IDS=Collections.unmodifiableList(Arrays.asList(
+        "tyre.battery.fl","tyre.battery.fr","tyre.battery.rl","tyre.battery.rr"));
+    private static final String[] TYRE_WHEEL_KEYS={"frontLeft","frontRight","rearLeft","rearRight"};
+    private static final String[] TYRE_WHEEL_NAMES={"Front left","Front right","Rear left","Rear right"};
+    private static final String CHARGING_SIGNAL="charging.current", FUEL_RANGE="range.fuel",
+        ELECTRIC_RANGE="range.electric", OIL_LEVEL_SIGNAL="oil.level";
     static final String TORQUE_NM="drive.torque", NORMALIZED_TORQUE="drive.torque.normalized",
                         SAMPLED_TORQUE="drive.torque.sampled";
     static final String CURRENT_GEAR_SIGNAL="gear.current";
@@ -62,6 +70,40 @@ final class VehicleReadings {
     static Double remainingAmount(Map<?,?> feed,int index){
         Double value=freshNumber(feed,index==0?"fuel.remaining":"battery.remainingEnergy",index==0?"L":"kWh");
         return value==null||value<0?null:value;
+    }
+
+    static Dial[] levels(Map<?,?> feed,int kind){
+        if(kind==OIL_LEVEL){
+            Double step=freshNumber(feed,OIL_LEVEL_SIGNAL,"step");
+            if(step==null||step<0||step>8||step!=Math.rint(step))return new Dial[]{none("",0,8)};
+            return new Dial[]{new Dial(step.intValue()+" / 8","",step,0,8,true,false,(int)Math.round(step*125))};
+        }
+        String preference=field(feed,"distance.preference");
+        String unit="miles".equals(preference)?"mi":"km";
+        if(!"miles".equals(preference)&&!"km".equals(preference)
+            &&("mi".equals(field(feed,FUEL_RANGE+".unit"))||"mi".equals(field(feed,ELECTRIC_RANGE+".unit"))))unit="mi";
+        double fuel=range(feed,FUEL_RANGE,unit),electric=range(feed,ELECTRIC_RANGE,unit);
+        // Both bars use the same distance axis. Round its endpoint to a whole display step.
+        double maximum=unit.equals("mi")?50:100;
+        double farthest=Math.max(Double.isFinite(fuel)?fuel:0,Double.isFinite(electric)?electric:0);
+        maximum*=Math.max(1,Math.ceil(farthest/maximum));
+        return new Dial[]{rangeLevel(fuel,unit,maximum),rangeLevel(electric,unit,maximum)};
+    }
+
+    private static double range(Map<?,?> feed,String id,String target){
+        String unit=field(feed,id+".unit");
+        if(!"km".equals(unit)&&!"mi".equals(unit))return Double.NaN;
+        Double value=freshNumber(feed,id,unit);
+        if(value==null||value<0||value>=0xffff)return Double.NaN;
+        return Math.round(DisplayUnits.distance(value,unit,target));
+    }
+
+    private static Dial rangeLevel(double value,String unit,double maximum){
+        return Double.isFinite(value)?dial(value,unit,0,maximum,0):none(unit,0,maximum);
+    }
+
+    static String rangeScale(Dial[] rows){
+        return rows[0].valid||rows[1].valid?"0\u2013"+(int)rows[0].axisMax+" "+rows[0].unit:"";
     }
 
     static String voltageSignal(Map<?,?> feed){
@@ -221,13 +263,13 @@ final class VehicleReadings {
             return Double.isFinite(value)?Math.max(0,Math.min(1,(value-reading.axisMin)/(reading.axisMax-reading.axisMin))):Double.NaN;
         }catch(NumberFormatException invalid){return Double.NaN;}
     }
-    static Dial dial(Map<?,?> feed,int kind,boolean horsepower){
+    static Dial dial(Map<?,?> feed,int kind,String powerUnit){
         Dial reading=dial(feed,kind);
-        if(kind!=RSI_POWER||!horsepower)return reading;
-        double value=DisplayUnits.horsepower(reading.value);
-        double maximum=DisplayUnits.horsepower(reading.axisMax);
-        if(!Double.isFinite(value))return none("hp",0,maximum);
-        return new Dial(fixed(value,1),"hp",value,0,maximum,true,reading.outOfAxis,reading.fraction);
+        if(kind!=RSI_POWER||"kW".equals(powerUnit))return reading;
+        double value=DisplayUnits.power(reading.value,powerUnit);
+        double maximum=DisplayUnits.power(reading.axisMax,powerUnit);
+        if(!Double.isFinite(value))return none(powerUnit,0,maximum);
+        return new Dial(fixed(value,1),powerUnit,value,0,maximum,true,reading.outOfAxis,reading.fraction);
     }
 
     static Dial dial(Map<?,?> feed,int kind){
@@ -243,6 +285,11 @@ final class VehicleReadings {
                 String unit=field(feed,"rpm.unit");
                 Double value="?".equals(unit)||"rpm".equals(unit)||"1/min".equals(unit)?freshNumber(feed,"rpm",unit):null;
                 return value==null||value<0?none("rpm",0,RPM_MAX):dial(value,"rpm",0,RPM_MAX,0);
+            }
+            case CHARGING_CURRENT:{
+                Double current=freshNumber(feed,CHARGING_SIGNAL,"A");
+                if(current==null||current<0||current>240||current!=Math.rint(current))return none("A",0,32);
+                return dial(current,"A",0,current<=32?32:240,0);
             }
             case RSI_REL_BOOST:return indication(feed,kind,"percent","%",100,1);
             case RSI_MAX_BOOST:return pressureDial(feed,kind,6.3,1);
@@ -338,6 +385,10 @@ final class VehicleReadings {
             case LONG_CONSUMPTION_SECONDARY:
             case INSTANT_CONSUMPTION:return Collections.singletonList(consumptionSignal(kind));
             case FUEL:return Arrays.asList("fuel","soc","fuel.remaining","battery.remainingEnergy");
+            case CHARGING_CURRENT:return Collections.singletonList(CHARGING_SIGNAL);
+            case RANGE:return Arrays.asList(FUEL_RANGE,ELECTRIC_RANGE);
+            case OIL_LEVEL:return Collections.singletonList(OIL_LEVEL_SIGNAL);
+            case TYRE_BATTERY:return TYRE_BATTERY_IDS;
             case STATUS:return Arrays.asList("lights","doors","climate");
             case GEAR:return Arrays.asList(CURRENT_GEAR_SIGNAL,"gear.recommended","gear.mode","gear.reverse");
             default:return Collections.<String>emptyList();
@@ -440,6 +491,22 @@ final class VehicleReadings {
     }
     private static String join(List<String> parts){StringBuilder b=new StringBuilder();for(String p:parts){if(b.length()>0)b.append(", ");b.append(p);}return b.toString();}
 
+    private static Text tyreBattery(Map<?,?> feed,BiFunction<String,String,String> text) {
+        String[] readings=new String[TYRE_BATTERY_IDS.size()];
+        boolean anyData=false;
+        for(int i=0;i<readings.length;i++) {
+            String id=TYRE_BATTERY_IDS.get(i),unit=field(feed,id+".unit");
+            Double value=freshNumber(feed,id,unit);
+            int max="months".equals(unit)?120:"%".equals(unit)?100:-1;
+            boolean valid=value!=null&&value>=0&&value<=max&&value==Math.rint(value);
+            readings[i]=valid?value.intValue()+" "+("%".equals(unit)?"%":text.apply("tile.unit.monthShort","mo")):"--";
+            anyData|=valid;
+        }
+        Text result=new Text(anyData);
+        for(int i=0;i<readings.length;i++)result.row(text.apply("tile.position."+TYRE_WHEEL_KEYS[i],TYRE_WHEEL_NAMES[i]),readings[i]);
+        return result;
+    }
+
     static Text text(Map<?,?> feed,int kind){return text(feed,kind,ENGLISH);}
     static Text text(Map<?,?> feed,int kind,BiFunction<String,String,String> text){
         switch(kind){
@@ -456,6 +523,7 @@ final class VehicleReadings {
             }
             case STATUS:return status(feed,text);
             case GEAR:return gear(feed,text);
+            case TYRE_BATTERY:return tyreBattery(feed,text);
             default:throw new IllegalArgumentException("Text kind "+kind);
         }
     }

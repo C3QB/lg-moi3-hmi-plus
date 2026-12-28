@@ -21,8 +21,8 @@ final class PerformanceScreen extends Container {
     private long languageRevision=-1;
     private final String[] instrumentLabels=new String[5];
     private static final String[] INSTRUMENT_LABELS={"instrument.boost","instrument.gMeter","instrument.coolant","instrument.power","instrument.oil"};
-    private TextArea headingCaption, signalTestCaption, monitorCaption, closeCaption;
-    private final Runnable close,monitor,openSignalTest;
+    private TextArea headingCaption, closeCaption;
+    private final Runnable close;
     private final Instruments[][] dials=new Instruments[3][5];
     private final TextArea[] values=new TextArea[3],units=new TextArea[3],labels=new TextArea[3];
     private final MonitorReadings[] last=new MonitorReadings[5];
@@ -30,19 +30,15 @@ final class PerformanceScreen extends Container {
     private final int columnWidth;
     private volatile long painted;
     private long lastRefresh;
-    PerformanceScreen(int width,int height,MonitorState state,Runnable close,Runnable monitor,Runnable openSignalTest){
-        this.state=state;this.close=close;this.monitor=monitor;this.openSignalTest=openSignalTest;columnWidth=(width-60)/3;
+    PerformanceScreen(int width,int height,MonitorState state,Runnable close){
+        this.state=state;this.close=close;columnWidth=(width-60)/3;
         ContainerParams p=new ContainerParams();p.x=0;p.y=0;p.width=width;p.height=height;p.layoutable=false;
         init(p,"PerformanceMonitor_Screen",0);setUI(new ScreenUI());setController(new Controls());
         List<WidgetModel> children=new ArrayList<WidgetModel>();
         StaticImageParams background=new StaticImageParams();background.width=width;background.height=height;background.layoutable=false;
         background.image=DialImages.image(2139);StaticImage image=new StaticImage();image.init(background,"PerformanceMonitor_Background",0);image.setUI(new StaticImageUI());children.add(image);
-        headingCaption=text("Heading",PerformanceMonitor.text("heading"),20,12,width-690,58,36);
+        headingCaption=text("Heading",PerformanceMonitor.text("heading"),20,12,width-(SHOW_CLOSE?200:40),58,36);
         children.add(headingCaption);
-        signalTestCaption=text("SignalTest",PerformanceMonitor.text("signalTest"),width-680,20,205,48,24);
-        children.add(signalTestCaption);
-        monitorCaption=text("Monitor",PerformanceMonitor.text("dataMonitor"),width-430,20,240,48,24);
-        children.add(monitorCaption);
         if(SHOW_CLOSE) {
             closeCaption=text("Close",PerformanceMonitor.text("close"),width-170,20,150,48,24);
             children.add(closeCaption);
@@ -84,8 +80,6 @@ final class PerformanceScreen extends Container {
         if(languageRevision!=HmiLanguage.revision()){
             languageRevision=HmiLanguage.revision();
             headingCaption.set_text(PerformanceMonitor.text("heading"));
-            if(signalTestCaption!=null)signalTestCaption.set_text(PerformanceMonitor.text("signalTest"));
-            if(monitorCaption!=null)monitorCaption.set_text(PerformanceMonitor.text("dataMonitor"));
             if(closeCaption!=null)closeCaption.set_text(PerformanceMonitor.text("close"));
             for(int i=0;i<instrumentLabels.length;i++)instrumentLabels[i]=PerformanceMonitor.text(INSTRUMENT_LABELS[i]);
         }
@@ -131,9 +125,7 @@ final class PerformanceScreen extends Container {
             if(event.getType()==TouchEvent.CLICK&&!swiped&&clickArmed){
                 clickArmed=false; // A routed native click can reach the container more than once.
                 if(y>=0&&y<75){
-                    if(x>=get_width()-680&&x<get_width()-475)openSignalTest.run();
-                    else if(x>=get_width()-180){if(SHOW_CLOSE)close.run();}
-                    else if(x>=get_width()-450)monitor.run();
+                    if(SHOW_CLOSE&&x>=get_width()-180)close.run();
                 }
                 else if(valid&&y>=80&&y<150){int local=x-(30+column*columnWidth);state.cycle(column,local<columnWidth/2?-1:1);}
             }
