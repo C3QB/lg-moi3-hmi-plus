@@ -1,12 +1,12 @@
 ![HMI+](images/hmi-plus-header.png)
 
-# HMI+ v1.3
+# HMI+ v1.31
 
 HMI+ brings features we believe should have been there from the factory to the MOI3 infotainment system in SEAT and CUPRA cars. We aim to stay as close as possible to the factory look and feel, using native controls, layouts and interactions so the additions feel at home.
 
 HMI+ adds custom instruments, Android Auto and Apple CarPlay maps in the digital cockpit and Home screen, instrument personalization, ambient RGB colours and additional vehicle preferences.
 
-[Download HMI+ from Releases](https://github.com/jilleb/lg-moi3-hmi-plus/releases) · [Explore the full feature gallery](FEATURES.MD) · [Build guide](BUILD.md) · [Extend HMI+](docs/EXTENDING.md) · [How vehicle data reaches the tiles](docs/VEHICLE-DATA.md)
+[Published installers](https://github.com/jilleb/lg-moi3-hmi-plus/releases) · [Explore the full feature gallery](FEATURES.MD) · [Build v1.31](docs/V1.31-SOURCE.md) · [Extend HMI+](docs/EXTENDING.md) · [How vehicle data reaches the tiles](docs/VEHICLE-DATA.md)
 
 **HMI+ is free and is not for sale.** Download the installer from [GitHub Releases](https://github.com/jilleb/lg-moi3-hmi-plus/releases).
 
@@ -18,17 +18,20 @@ If you enjoy HMI+ and would like to support its continued development, you can c
 
 **Only suitable for LG MOI3 devices in SEAT/CUPRA vehicles.**
 
-Supported configuration:
+Supported firmware for the `MQB37_SE_HIGH_EU` platform:
 
-| Component | Configuration |
+| Firmware | HMI |
 | --- | --- |
-| Platform | `MQB37_SE_HIGH_EU` |
-| HMI | `H42.325.153` |
-| Firmware | **1988 and 1989** |
+| **MU1899** | `H42.271.302` |
+| **MU1940** | `H42.325.78` |
+| **MU1969** | `H42.325.89` |
+| **MU1988 and MU1989** | `H42.325.153` |
 
 Support is limited to the SEAT/CUPRA configuration above. **Do not install this on Volkswagen, Škoda or Audi:** they use a different HMI.
 
 **Use this software entirely at your own risk. Installing it will void your warranty.**
+
+v1.31 adds MU1899 and MU1969 support, including skin bindings and Android Auto and CarPlay cluster maps. The firmware profiles use the same installer and build path. Live phone and cluster checks on MU1899 and MU1969 are pending. [Build and verification details](docs/V1.31-SOURCE.md)
 
 ## New in v1.3
 

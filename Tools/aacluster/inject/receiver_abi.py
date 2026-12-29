@@ -1,0 +1,84 @@
+"""Exact stock ABI profiles for building the Android Auto receiver extension."""
+
+import hashlib
+import re
+
+REFERENCE_MD5 = '75f7cc58afcef35670dcfbd148f23618'
+MU1899_SHA256 = '1e457b37747d8387be4219780377d8e199f2ef1f492f3f88c6663e066e2ad95c'
+MU1899_AAP_SITES = (0xf7e5c, 0xf7e88)
+
+# The stock exports and vtable symbols identify these addresses. The eight
+# hooked GOT relocations, five pthread PLT entries and DT_INIT are shared.
+MU1899_ADDRESSES = {
+    0xeba70: 0xf7f18,   # Controller::handleVersionResponse
+    0xf6390: 0xe50f8,   # VideoSink::addDiscoveryInfo
+    0xf6778: 0xe54e0,   # VideoSink::addSupportedConfiguration
+    0xf69d0: 0xe5738,   # VideoSink::setVideoFocus
+    0xf6b00: 0xe5868,   # VideoSink::handleSetup
+    0xf7100: 0xee338,   # ProtocolEndpointBase::onChannelOpened
+    0xf7188: 0xee3c0,   # ProtocolEndpointBase::onChannelClosed
+    0xfa6f0: 0x101c98,  # MediaSinkBase::ackFrames
+    0xfcc70: 0x102408,  # NavigationStatusEndpoint::handleNavigationNextTurnEvent
+    0xfcda8: 0x102540,  # NavigationStatusEndpoint::handleNavigationDistanceEvent
+    0xfce20: 0x1025b8,  # NavigationStatusEndpoint::routeMessage
+    0x103328: 0xf7808,  # GalReceiver::prepareShutdown
+    0x104ac8: 0x100918, # MessageRouter::shutdown
+    0x104b48: 0x100998, # MessageRouter::handleChannelOpenReq
+    0x104d60: 0x100bb0, # MessageRouter::sendUnexpectedMessage
+    0x104e28: 0x100c78, # MessageRouter::routeMessage
+    0x105038: 0x100e88, # MessageRouter::queueOutgoing
+    0x1050d8: 0x100f28, # MessageRouter::populateServiceDiscoveryResponse
+    0x12a838: 0x12a8c0, # ServiceDiscoveryResponse constructor
+    0x12ab38: 0x12abc0, # ServiceDiscoveryResponse destructor
+    0x12c3c8: 0x12c450, # MediaSinkService constructor
+    0x12c508: 0x12c590, # MediaSinkService destructor
+    0x12c940: 0x12c9c8, # VideoConfiguration constructor
+    0x12cb00: 0x12cb88, # VideoConfiguration destructor
+    0x12e9f8: 0x12ea80, # InputSourceService constructor
+    0x12eb88: 0x12ec10, # InputSourceService destructor
+    0x14b768: 0x14b7f0, # KeyBindingRequest constructor
+    0x14b8a8: 0x14b930, # KeyBindingRequest destructor
+    0x166d00: 0x166d88, # NavigationNextTurnEvent constructor
+    0x166e70: 0x166ef8, # NavigationNextTurnEvent destructor
+    0x167188: 0x167210, # NavigationNextTurnDistanceEvent constructor
+    0x167290: 0x167318, # NavigationNextTurnDistanceEvent destructor
+    0x169e18: 0x169ea0, # VideoConfiguration::MergeFrom
+    0x18c8d0: 0x18c958, # MediaSinkService::MergeFrom
+    0x18ce90: 0x18cf18, # InputSourceService::MergeFrom
+    0x18e4e0: 0x18e568, # ServiceDiscoveryResponse::MergeFrom
+    0x1ec6e8: 0x1ec770, # MessageLite::ParseFromArray
+    0x279658: 0x279ab0, # InputSource vptr
+    0x279808: 0x2796c0, # VideoSink vptr
+    0x2798a8: 0x2797c8, # ProtocolEndpointBase vptr
+}
+
+
+def stock_abi(raw):
+    if hashlib.sha256(raw).hexdigest() == MU1899_SHA256:
+        return '1899'
+    if hashlib.md5(raw).hexdigest() == REFERENCE_MD5:
+        return 'reference'
+    return None
+
+
+def stage_receiver_source(here, output):
+    """Rebase the factory address literals in the two receiver source files."""
+    files = ('moi3-aa-cluster/receiver.c', 'aacluster/diagnostics/protocol_trace.c')
+    used = set()
+
+    def replace(match):
+        address = int(match[0], 16)
+        if address not in MU1899_ADDRESSES:
+            return match[0]
+        used.add(address)
+        return hex(MU1899_ADDRESSES[address])
+
+    for relative in files:
+        target = output / relative
+        target.parent.mkdir(parents=True, exist_ok=True)
+        source = (here.parent / relative).read_text(encoding='utf-8')
+        target.write_text(re.sub(r'\b0x[0-9a-fA-F]+\b', replace, source), encoding='utf-8')
+    if used != MU1899_ADDRESSES.keys():
+        missing = ', '.join(hex(address) for address in sorted(MU1899_ADDRESSES.keys() - used))
+        raise ValueError(f'MU1899 factory address profile is out of sync: {missing}')
+    return output / files[0]

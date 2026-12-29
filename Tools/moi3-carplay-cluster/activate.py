@@ -25,17 +25,21 @@ STOCK = (
     ('smartlink/carplay/carplay.sh',
      'aca72269589a14c38ceef28bd8d1a316964b7baf3490365ea2b85ea2528c7325',
      'aca72269589a14c38ceef28bd8d1a316964b7baf3490365ea2b85ea2528c7325',
+     'aca72269589a14c38ceef28bd8d1a316964b7baf3490365ea2b85ea2528c7325',
      'aca72269589a14c38ceef28bd8d1a316964b7baf3490365ea2b85ea2528c7325'),
     ('smartlink/carplay/carplay',
      '796a7f7e4461010c2ff347838686af11c78132d24707d92515d321e1c9e5e37c',
+     'a72282b3c7bd9330b9496871aacb51667ecb1d4a2cf086fc46fb838cefdb4b72',
      '415911e408de71d388e7fac65d7cb409cff991de574c2bbf8d9be89aaa2e4181',
      'ee8113e636e4465aabb482606ae2470d6746de6e73c1ca3e65d065a8e3cdfc0d'),
     ('lib64/libAirPlay.so',
      '809588fd64dfba8007e67e0f4cc03cc4b47e8872f98579aa198faacc6bfa9b7c',
+     '8e9486624d2e9ec5673dc737969a6aa46eef4b5a6900b061100a05e6330eec70',
      '5904c942de1164f82d679b2353a3cd0f2e2e12d5fd408287a25a17233ac4dadc',
      '838030ca6de4b7a857a31aaa01cd192080e90ebf67445168b3bf750fdaa3e025'),
     ('lib64/libCarPlayAppFramework.so',
      'f657a16d0f42c0f80f3bb184a46746542181c22485f31f1de29bd8f32bb7494a',
+     '6a49d8a45d40e110e40a826e77d719d944f18adb74042470db9edea30b66b606',
      '003a838881fce2c8fe29a4c0bf08f28131b61c4889fd744512c6a3db9367e87d',
      '01da7128e3fe5d8aed673edc4a4134479ef904335277db5ff8454c26ade31c72'),
 )
@@ -51,6 +55,23 @@ def display_bindings(version):
     )
 
 
+ALTITUDE_PATCHED = {
+    '1940': 'ab4dd4190f548005b2382ca47eab6a9d9bd345b0fcf31b86bed96c1adc70db8d',
+    '1969': '82f6b0b8ca45ae8a0ddc8ee7c9301775cec28e347075cea11c926e8638824839',
+    '1988': '46ebdf23d913c43fce91ae8599963b1c3eb709be391a4c47d857862b20252bf3',
+    '1989': '9ea68324bebb7fd4e98b95e9a94fb6aa07b1539c0cabcee0ca7ab48c41cff7ab',
+}
+
+
+
+STOCK_1899 = (
+    'aca72269589a14c38ceef28bd8d1a316964b7baf3490365ea2b85ea2528c7325',
+    '69f47ffc6a0ba1952530138791282e5bdbeacf2bfb56176dc71a14cfee9588a6',
+    '936a8342a2de50be35e9281d8c446fbbf40c7ea40780eeb200d464adb670897f',
+    '9335344f494d60c89e338d7283b70dcc256fe0cbc7cfdee163be13ca18624f40',
+)
+
+
 def firmware(root):
     hashes = []
     for entry in STOCK:
@@ -59,10 +80,17 @@ def firmware(root):
             for chunk in iter(lambda: f.read(131072), b''):
                 h.update(chunk)
         hashes.append(h.hexdigest())
-    for column, version in enumerate(('1940', '1988', '1989'), 1):
-        if hashes == [entry[column] for entry in STOCK]:
+    if tuple(hashes) == STOCK_1899:
+        return '1899'
+    for column, version in enumerate(('1940', '1969', '1988', '1989'), 1):
+        stock = [entry[column] for entry in STOCK]
+        if hashes == stock:
+            return version
+        stock[1] = ALTITUDE_PATCHED[version]
+        if hashes == stock:
             return version
     raise ValueError('unsupported CarPlay firmware')
+
 
 
 def elf_dynsym(path):

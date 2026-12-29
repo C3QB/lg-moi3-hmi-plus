@@ -9,10 +9,18 @@ import hashlib
 import json
 import struct
 from pathlib import Path
+from typing import NamedTuple
 
 STOCK_SHA = 'c39c81dc48c70d064e1597c09a4646e12847863716fc37e4dbfc0bbc034a8bec'
+STOCK_1899_SHA = '53454c323792673806bdf08380e39b8adffea30100ce79ae4794556b087a2d7c'
 STOCK_1940_SHA = 'aba35a6c55ebb901af4d84993a2ae9bec722fe706ff28ea883dddc156749b78a'
-EXECUTABLE_SEGMENT_ENDS = {STOCK_SHA: 0x12230E, STOCK_1940_SHA: 0x12206A}
+STOCK_1969_SHA = 'f0a14537d90f9393e6d9dd02968bdaaf94bace86e4031e22d6a5bfdc4e8b60a0'
+EXECUTABLE_SEGMENT_ENDS = {
+    STOCK_SHA: 0x12230E,
+    STOCK_1899_SHA: 0x121FA8,
+    STOCK_1940_SHA: 0x12206A,
+    STOCK_1969_SHA: 0x122246,
+}
 SITE = 0x54084
 CAVE = 0x122310
 SINGLETON = 0x137E28
@@ -22,13 +30,28 @@ CTOR = 0x89258
 INIT = 0x89340
 
 
+class StartupLayout(NamedTuple):
+    site: int
+    singleton: int
+    alive: int
+    allocator: int
+    constructor: int
+    init: int
+
+
+DEFAULT_LAYOUT = StartupLayout(SITE, SINGLETON, ALIVE, NEW, CTOR, INIT)
+STARTUP_LAYOUTS = {
+    STOCK_1899_SHA: StartupLayout(0x54094, 0x137BE0, 0x8E430, 0x52B70, 0x83AF0, 0x83BD8),
+}
+
+
 def branch(pc, target, link=True):
     delta = target - pc
     assert delta % 4 == 0 and -(1 << 27) <= delta < (1 << 27)
     return (0x94000000 if link else 0x14000000) | ((delta // 4) & 0x3FFFFFF)
 
 
-def payload():
+def payload(layout=DEFAULT_LAYOUT):
     words = []
 
     def emit(word):
@@ -40,22 +63,22 @@ def payload():
     emit(0xA9BE7BFD)  # stp x29,x30,[sp,#-32]!
     emit(0xA90153F3)  # stp x19,x20,[sp,#16]
     emit(0x910003FD)  # mov x29,sp
-    call(ALIVE)       # preserve the replaced call and its original argument
+    call(layout.alive)  # preserve the replaced call and its original argument
     pc = CAVE + len(words) * 4
-    pages = ((SINGLETON & ~4095) - (pc & ~4095)) // 4096
+    pages = ((layout.singleton & ~4095) - (pc & ~4095)) // 4096
     emit(0x90000013 | ((pages & 3) << 29) | (((pages >> 2) & 0x7FFFF) << 5))
-    emit(0x91000273 | ((SINGLETON & 4095) << 10))  # add x19,x19,#lo12
+    emit(0x91000273 | ((layout.singleton & 4095) << 10))  # add x19,x19,#lo12
     emit(0xF9400260)  # ldr x0,[x19]
     skip = len(words)
     emit(0)           # cbnz x0,init
     emit(0xD2800000 | (0x10C8 << 5))  # mov x0,#sizeof(CSimplenav)
-    call(NEW)
+    call(layout.allocator)
     emit(0xAA0003F4)  # mov x20,x0
-    call(CTOR)
+    call(layout.constructor)
     emit(0xF9000274)  # str x20,[x19]
     emit(0xAA1403E0)  # mov x0,x20
     words[skip] = 0xB5000000 | ((len(words) - skip) << 5)
-    call(INIT)
+    call(layout.init)
     emit(0xA94153F3)  # ldp x19,x20,[sp,#16]
     emit(0xA8C27BFD)  # ldp x29,x30,[sp],#32
     emit(0xD65F03C0)  # ret
@@ -63,11 +86,13 @@ def payload():
 
 
 def patch(data):
-    stock_end = EXECUTABLE_SEGMENT_ENDS.get(hashlib.sha256(data).hexdigest())
+    digest = hashlib.sha256(data).hexdigest()
+    stock_end = EXECUTABLE_SEGMENT_ENDS.get(digest)
     if stock_end is None:
         raise ValueError('Unsupported executable: exact stock SHA256 required')
-    blob = payload()
-    if data[SITE:SITE+4] != struct.pack('<I', branch(SITE, ALIVE)) or any(data[CAVE:0x122668]):
+    layout = STARTUP_LAYOUTS.get(digest, DEFAULT_LAYOUT)
+    blob = payload(layout)
+    if data[layout.site:layout.site+4] != struct.pack('<I', branch(layout.site, layout.alive)) or any(data[CAVE:0x122668]):
         raise ValueError('Unexpected startup call or executable segment padding')
     result = bytearray(data)
     phoff = struct.unpack_from('<Q', data, 32)[0]
@@ -83,7 +108,7 @@ def patch(data):
             found = True
     if not found:
         raise ValueError('Missing executable segment')
-    result[SITE:SITE+4] = struct.pack('<I', branch(SITE, CAVE))
+    result[layout.site:layout.site+4] = struct.pack('<I', branch(layout.site, CAVE))
     result[CAVE:CAVE+len(blob)] = blob
     assert len(result) == len(data)
     return bytes(result)
@@ -99,8 +124,10 @@ def main():
     stock = args.stock.read_bytes()
     output = patch(stock)
     args.output.write_bytes(output)
-    print(json.dumps({'stock_sha256': hashlib.sha256(stock).hexdigest(), 'patched_sha256': hashlib.sha256(output).hexdigest(),
-                      'site': hex(SITE), 'payload_address': hex(CAVE), 'payload_bytes': len(payload())}))
+    digest = hashlib.sha256(stock).hexdigest()
+    layout = STARTUP_LAYOUTS.get(digest, DEFAULT_LAYOUT)
+    print(json.dumps({'stock_sha256': digest, 'patched_sha256': hashlib.sha256(output).hexdigest(),
+                      'site': hex(layout.site), 'payload_address': hex(CAVE), 'payload_bytes': len(payload(layout))}))
 
 
 if __name__ == '__main__':

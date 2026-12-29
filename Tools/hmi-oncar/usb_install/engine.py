@@ -174,13 +174,16 @@ def load(path):
 
 def native_variants(package):
     variants = package.get('native_variants')
-    extra = package.get('native_variant_1940')
-    if extra is None or variants is None:
+    # Keep these rows outside the legacy map so older Settings workers can
+    # still apply updates on the firmware versions they already support.
+    extras = dict((key[len('native_variant_'):], value) for key, value in package.items()
+                  if value is not None and re.match(r'^native_variant_[0-9]{4}$', key))
+    if not extras or variants is None:
         return variants
-    if not isinstance(variants, dict) or '1940' in variants:
+    if not isinstance(variants, dict) or set(extras).intersection(variants):
         raise Stop('Invalid extended native variant inventory')
     merged = dict(variants)
-    merged['1940'] = extra
+    merged.update(extras)
     return merged
 
 
@@ -546,8 +549,7 @@ class Device(object):
         else:
             # A software-version label alone is insufficient: both native
             # originals must match one and only one verified stock pair.
-            if not isinstance(variants, dict) or set(variants) not in (
-                    set(('1988', '1989')), set(('1940', '1988', '1989'))):
+            if not isinstance(variants, dict) or not set(('1988', '1989')).issubset(variants):
                 raise Stop('Invalid native variant inventory')
             if not isinstance(variants['1989'], dict):
                 raise Stop('Invalid default native variant')
@@ -556,7 +558,7 @@ class Device(object):
                 raise Stop('Default native variant differs from the legacy package pins')
             matching = []
             for name, item in variants.items():
-                if (not isinstance(item, dict) or
+                if (not re.match(r'^[0-9]{4}$', name) or not isinstance(item, dict) or
                         set(item.get('stock', {})) != set(package['native_paths']) or
                         set(item.get('native_hashes', {})) != set(package['native_paths'])):
                     raise Stop('Invalid native variant pins')
@@ -567,13 +569,14 @@ class Device(object):
             selected = matching[0] if matching else None
             native_enabled = selected is not None
         hmi_variant = package.get('hmi_variants', {}).get(version)
+        version_specific_native = selected is not None and selected not in ('1988', '1989')
         if hmi_variant is not None:
             supported = (platform == hmi_variant['stock'] and
                          selected == hmi_variant['native_variant'])
             native_enabled = supported
-        elif selected == '1940':
+        elif version_specific_native:
             native_enabled = False
-        if not native_enabled and (hmi_variant is not None or selected == '1940'):
+        if not native_enabled and (hmi_variant is not None or version_specific_native):
             selected = None
         result = dict(version=version,status='supported' if supported else 'experimental',main=main_path,
                       main_sha256=platform[main_path],platform=platform,native_stock=native_original,native_enabled=native_enabled)
@@ -799,7 +802,8 @@ class Device(object):
                 verify(os.path.join(staging, name), expected)
             verify(os.path.join(staging, 'installer'), dict((key[len('installer/'):], val) for key, val in package['files'].items() if key.startswith('installer/')))
             variant = self.support.get('native_variant')
-            if variant in ('1940', '1988'):
+            needs_native_payload = self.support['native_enabled'] and variant not in (None, '1989')
+            if needs_native_payload:
                 # The canonical 1989 files remain compatible with the older Settings updater.
                 substitutions = native_variants(package)[variant].get('payload')
                 selected_names = ('androidauto-nav-startup', 'cluster-control.so', 'boot-runtime.sh')
@@ -871,7 +875,8 @@ class Device(object):
                     os.chmod(path, 0o755); self.label(path, 'common::bin')
                 else:
                     self.label(path, 'common::lib')
-            selected_hashes = native_variants(package)[variant]['native_hashes'] if variant in ('1940', '1988') else package['native_hashes']
+            selected_hashes = (native_variants(package)[variant]['native_hashes']
+                               if variant not in (None, 'unknown') else package['native_hashes'])
             metadata = dict(release=package['release'], sequence=package['sequence'], content_signature=identity, module_ids=package['module_ids'], extras=extras,
                             native_hashes=selected_hashes, compatibility=self.support,audio_enabled=audio_enabled,audio_reason=audio_reason,
                             files=files(staging), package_sha256=digest(os.path.join(self.usb, 'package.json')))

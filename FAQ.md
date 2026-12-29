@@ -2,7 +2,7 @@
 
 ## Is my version supported?
 
-The confirmed configuration is a SEAT or CUPRA with an **LG MOI3** head unit, platform `MQB37_SE_HIGH_EU`, HMI `H42.325.153`, and firmware **1988 or 1989**. Hold **MENU** to open the service menu and check the HMI and software versions. Use those identifiers to check compatibility. A model badge or year alone is insufficient, including for the Terramar. See [Compatibility](README.md#compatibility).
+Hold **MENU** to open the service menu on your SEAT or CUPRA and check the LG MOI3 HMI and software versions. Match both identifiers against the [compatibility table](README.md#compatibility). Use the same check for every model and year, including the Terramar.
 
 ## Does Apple CarPlay support maps in the digital cockpit?
 
