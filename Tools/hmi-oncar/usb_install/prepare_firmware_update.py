@@ -39,6 +39,7 @@ class FirmwareUpdate:
     smartlink_stock: dict = field(default_factory=dict)
     carplay_changes: Optional[Callable] = None
     minimum_sequence: int = 0
+    title: str = ''               # Changelog heading, if it is not "support"
     own_modules: bool = False     # Ship a separate module set, built by build_mu0889.py
     supervisor: bool = False      # Needs the maintained cluster supervisor instead of the one in the base package
     optional_audio: bool = False  # Install without the audio change if this unit has another audio table
@@ -161,7 +162,7 @@ def assemble(archive, dump, reference, update, release, patches, modules=None):
         module['sha256'] = sha(runtime)
         manifest['config_sha256'] = sha(config)
         changes.update({runtime_member: runtime, config_member: config})
-    title = f'HMI+ 1.3 MU{software} support'
+    title = update.title or f'HMI+ 1.3 MU{software} support'
     manifest.update(release=release, status=title)
     changes[manifest_member] = json_bytes(manifest)
     package['files'].update((name[len('HMI+/'):], sha(data)) for name, data in changes.items())
