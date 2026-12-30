@@ -8,6 +8,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
+from mu0889_native import CARPLAY_FIRMWARE_0889
 from mu1899_native import CARPLAY_FIRMWARE_1899
 from prepare_mu1940 import replace_once
 
@@ -115,7 +116,7 @@ def carplay_activation(base_source, patches):
                     and node.iter.func.id == 'enumerate')
     pins_source = ('ALTITUDE_PATCHED = {\n' + ''.join(
         f'    {version!r}: {digest!r},\n' for version, digest in expected.items()) + '}\n')
-    firmware = ''.join(lines[function.lineno - 1:function.end_lineno]).replace(CARPLAY_FIRMWARE_1899, '')
+    firmware = ''.join(lines[function.lineno - 1:function.end_lineno]).replace(CARPLAY_FIRMWARE_1899, '').replace(CARPLAY_FIRMWARE_0889, '')
     firmware = replace_once(firmware, ast.get_source_segment(source, versions), repr(tuple(STOCK)))
     start = base_source.index('def firmware(root):')
     end = base_source.index('def elf_dynsym(path):', start)

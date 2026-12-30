@@ -15,6 +15,8 @@ final class VehicleSettings {
         catch(ClassNotFoundException absent){return false;}
     }
     static int[] kinds(){
+        // "All profiles" is not ported: the factory classes that it changes are in another package in H40.
+        if(HmiGeneration.H40)return new int[]{STOP_START,STOP_STATUS,PROFILE,PROFILE_STATUS,LANE_ASSIST,LANE_STATUS};
         if(soundsAvailable())return new int[]{STOP_START,STOP_STATUS,PROFILE,PROFILE_STATUS,LANE_ASSIST,LANE_STATUS,ALL_PROFILES,ALL_PROFILES_STATUS,WELCOME,LifecycleSoundSettings.WELCOME,GOODBYE,LifecycleSoundSettings.GOODBYE};
         return new int[]{STOP_START,STOP_STATUS,PROFILE,PROFILE_STATUS,LANE_ASSIST,LANE_STATUS,ALL_PROFILES,ALL_PROFILES_STATUS};
     }

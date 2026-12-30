@@ -46,8 +46,8 @@ STOCK = (
 
 
 def display_bindings(version):
-    # Same jump slots; only two libAirPlay targets moved on MU1989.
-    shift = 0x58 if version == '1989' else 0
+    # Same jump slots; only two libAirPlay targets moved on MU1989. MU0889 has them at the same place.
+    shift = 0x58 if version in ('0889', '1989') else 0
     return (
         ('AirPlayInfoArrayAddScreenDisplay', 3, 0x49cd0, 0x1f670 + shift),
         ('AirPlayReceiverSessionSetup', 2, 0x3e440, 0x1a418 + shift),
@@ -72,6 +72,14 @@ STOCK_1899 = (
 )
 
 
+STOCK_0889 = (
+    'aca72269589a14c38ceef28bd8d1a316964b7baf3490365ea2b85ea2528c7325',
+    '75cc0172da694fcfd54efa3915e55ed96c9b72817055c471c78d84d942fd5bec',
+    'e25a85e3eb2510056b8117b9ca95ebe053ed7f8584a3625ef37b8d16246fb380',
+    'a661ad3346253d13de02c5f93ee77a7e427fc210247a6eb3c10e121b377f9d21',
+)
+
+
 def firmware(root):
     hashes = []
     for entry in STOCK:
@@ -82,6 +90,8 @@ def firmware(root):
         hashes.append(h.hexdigest())
     if tuple(hashes) == STOCK_1899:
         return '1899'
+    if tuple(hashes) == STOCK_0889:
+        return '0889'
     for column, version in enumerate(('1940', '1969', '1988', '1989'), 1):
         stock = [entry[column] for entry in STOCK]
         if hashes == stock:

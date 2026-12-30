@@ -76,8 +76,11 @@ final class NativeSettingsWidgets {
         if(cached!=null)return cached;
         String type=(action?"Button":source.getSimpleName())+"Params";
         Class<?> paramsType;
-        try{paramsType=Class.forName("generated.de.vw.mib.widgets.params."+type);}
-        catch(ClassNotFoundException absent){paramsType=Class.forName("de.vw.mib.widgets.params."+type);}
+        // H40 ships both packages; its widgets accept the one without the prefix.
+        String[] packages=HmiGeneration.H40?new String[]{"de.vw.mib.widgets.params.","generated.de.vw.mib.widgets.params."}:
+            new String[]{"generated.de.vw.mib.widgets.params.","de.vw.mib.widgets.params."};
+        try{paramsType=Class.forName(packages[0]+type);}
+        catch(ClassNotFoundException absent){paramsType=Class.forName(packages[1]+type);}
         List<Property> properties=new ArrayList<Property>();
         for(Field field:paramsType.getFields()){
             if(Modifier.isStatic(field.getModifiers())||field.getName().equals("generated"))continue;

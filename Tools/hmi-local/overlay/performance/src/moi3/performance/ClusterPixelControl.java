@@ -22,22 +22,23 @@ final class ClusterPixelControl {
         TextAreaModel sourceLabel=(TextAreaModel)NativeSettingsWidgets.find(row,"TextLabel");
         TextAreaModel sourceValue=(TextAreaModel)NativeSettingsWidgets.find(row,"CurrentBrightness");
         caption=(TextAreaModel)NativeSettingsWidgets.copy(sourceLabel,null,Collections.<WidgetModel,WidgetModel>emptyMap(),"PixelCaption");
-        caption.set_layoutable(false);caption.set_x(18);caption.set_y(0);caption.set_width(540);caption.set_height(height);
+        caption.set_layoutable(false);caption.set_x(18);caption.set_y(0);caption.set_width(HmiGeneration.px(540,410));caption.set_height(height);
         value=(TextAreaModel)NativeSettingsWidgets.copy(sourceLabel,null,Collections.<WidgetModel,WidgetModel>emptyMap(),"PixelValue");
-        value.set_layoutable(false);value.set_x(570);value.set_y(0);value.set_width(175);value.set_height(height);
+        value.set_layoutable(false);value.set_x(HmiGeneration.px(570,435));value.set_y(0);value.set_width(HmiGeneration.px(175,120));value.set_height(height);
         WidgetModel donor=NativeSettingsWidgets.find(option,"Button");
         minus=(AbstractButtonModel)NativeSettingsWidgets.copy(donor,null,Collections.<WidgetModel,WidgetModel>emptyMap(),"PixelMinus");
         plus=(AbstractButtonModel)NativeSettingsWidgets.copy(donor,null,Collections.<WidgetModel,WidgetModel>emptyMap(),"PixelPlus");
-        minus.set_layoutable(false);plus.set_layoutable(false);minus.set_x(750);plus.set_x(1320);minus.set_width(90);plus.set_width(90);minus.set_y(0);plus.set_y(0);
+        minus.set_layoutable(false);plus.set_layoutable(false);minus.set_x(HmiGeneration.px(750,560));plus.set_x(HmiGeneration.px(1320,1048));minus.set_width(90);plus.set_width(90);minus.set_y(0);plus.set_y(0);
         minus.set_height(height);plus.set_height(height);removeTexts(minus);removeTexts(plus);
         TextAreaModel textDonor=(TextAreaModel)NativeSettingsWidgets.find(option,"Label");
         TextAreaModel mt=(TextAreaModel)NativeSettingsWidgets.copy(textDonor,null,Collections.<WidgetModel,WidgetModel>emptyMap(),"PixelMinusLabel");
         TextAreaModel pt=(TextAreaModel)NativeSettingsWidgets.copy(textDonor,null,Collections.<WidgetModel,WidgetModel>emptyMap(),"PixelPlusLabel");
-        mt.set_text("\u2212");pt.set_text("+");mt.set_x(770);pt.set_x(1340);mt.set_width(50);pt.set_width(50);mt.set_y(0);pt.set_y(0);mt.set_height(height);pt.set_height(height);
+        mt.set_text("\u2212");pt.set_text("+");mt.set_x(HmiGeneration.px(770,580));pt.set_x(HmiGeneration.px(1340,1068));mt.set_width(50);pt.set_width(50);mt.set_y(0);pt.set_y(0);mt.set_height(height);pt.set_height(height);
+        if(HmiGeneration.H40){key(minus,mt);key(plus,pt);}
         minus.getController().addOutEventListener(minusListener);plus.getController().addOutEventListener(plusListener);
         StaticImageModel source=(StaticImageModel)NativeSettingsWidgets.find(view,"BackgroundImage");
         Image solid=source==null?new Image():source.get_image();
-        StaticImage track=image("PixelTrack",solid,Color.GRAY,0,(height-16)/2,460,4);
+        StaticImage track=image("PixelTrack",solid,Color.GRAY,0,(height-16)/2,HmiGeneration.px(460,380),4);
         StaticImage fill=image("PixelFill",solid,Color.ORANGE,0,(height-16)/2,1,4);
         StaticImage knob=image("PixelKnob",solid,Color.WHITE,0,(height-16-48)/2,18,48);
         SliderModel style=factorySlider();
@@ -47,7 +48,7 @@ final class ClusterPixelControl {
             WidgetModel nativeTrack=NativeSettingsWidgets.find(style,"SliderBackground");
             if(nativeTrack instanceof StaticImageModel){track=(StaticImage)NativeSettingsWidgets.copy(nativeTrack,null,Collections.<WidgetModel,WidgetModel>emptyMap(),"PixelTrack");track.set_layoutable(false);track.set_x(0);track.set_y((height-16)/2);track.set_width(460);}
         }
-        SliderParams params=new SliderParams();params.x=860;params.y=8;params.width=460;params.height=Math.max(70,row.get_height()-16);
+        SliderParams params=new SliderParams();params.x=HmiGeneration.px(860,660);params.y=8;params.width=HmiGeneration.px(460,380);params.height=Math.max(70,row.get_height()-16);
         params.layoutable=false;params.interactive=true;params.valueMin=0;params.valueMax=count()-1;
         params.value=selected();params.step=1;params.paddingMin=9;params.paddingMax=9;
         params.orientation=0;params.valueChangeMode=0;params.valueChangeOnlyOnRelease=false;params.valueChangeInstantly=true;params.touchForwardingMode=2;
@@ -66,7 +67,16 @@ final class ClusterPixelControl {
         children.remove(old);children.remove(sourceLabel);children.remove(sourceValue);
         Collections.addAll(children,caption,value,minus,plus,mt,pt,slider);row.setChildren(children.toArray(new WidgetModel[children.size()]));row.set_selectedButtonRefs(new AbstractButtonModel[0]);
     }
+    /** The H40 donor keeps its picture at list width, and its row centres every label that takes part in the layout. */
+    private static void key(AbstractButtonModel button,TextAreaModel sign){
+        int height=button.get_height()-20;
+        button.set_y(10);button.set_height(height);
+        for(WidgetModel child:((ContainerModel)button).getChildren()){child.set_x(0);child.set_y(0);child.set_width(button.get_width());child.set_height(height);}
+        sign.set_layoutable(false);sign.set_x(button.get_x());sign.set_width(button.get_width());
+        sign.set_alignmentHorizontal(AbstractTextModel.ALIGNMENTHORIZONTAL_CENTER);
+    }
     static SliderModel factorySlider(){
+        if(HmiGeneration.H40)return null;
         try{
             org.osgi.framework.BundleContext context=com.lge.mib3oi.dsi.base.ServiceManager.bundleContext;if(context==null)return null;
             org.osgi.framework.ServiceReference ref=context.getServiceReference("de.vw.mib.desktop.DesktopManager");if(ref==null)return null;

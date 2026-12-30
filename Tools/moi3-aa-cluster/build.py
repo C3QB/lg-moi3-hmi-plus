@@ -32,11 +32,11 @@ stock=a.library.read_bytes()
 here=Path(__file__).resolve().parent
 inject=here.parent/'aacluster'/'inject'/'inject.py'
 sys.path.insert(0,str(inject.parent))
-from receiver_abi import stage_receiver_source, stock_abi
+from receiver_abi import REBASED, stage_receiver_source, stock_abi
 abi=stock_abi(stock)
 if abi is None:p.error('Unknown stock library')
 a.out=a.out.resolve();a.out.mkdir(parents=True,exist_ok=True)
-source=stage_receiver_source(here,a.out/'source') if abi=='1899' else here/'receiver.c'
+source=stage_receiver_source(here,a.out/'source',abi) if abi in REBASED else here/'receiver.c'
 env=os.environ.copy();env.update(ZIG_LIB_DIR=str(a.zig.parent/'lib'),ZIG_GLOBAL_CACHE_DIR=str(a.out/'zig-global'),ZIG_LOCAL_CACHE_DIR=str(a.out/'zig-local'))
 def run(args):
  r=subprocess.run([str(v) for v in args],env=env,capture_output=True,text=True)
@@ -46,7 +46,7 @@ variants=[]
 for profile,value in [('observe',0),('primary',1),('cluster',2)]:
  stem=a.out/profile
  profile_flags=[flag for flag in flags if not (flag=='-fno-plt' and a.quality_profile and profile=='cluster')]
- if abi=='1899':profile_flags.extend(['-I',str(here)])
+ if abi in REBASED:profile_flags.extend(['-I',str(here)])
  if a.session_end and profile=='cluster':profile_flags.append('-DCLUSTER_SESSION_END=1')
  if a.session_liveness and profile=='cluster':profile_flags.append('-DCLUSTER_SESSION_LIVENESS=1')
  features=(
@@ -73,7 +73,7 @@ for profile,value in [('observe',0),('primary',1),('cluster',2)]:
   data=output.read_bytes();variants.append(dict(name=output.name,profile=profile,minor=minor,sha256=hashlib.sha256(data).hexdigest()))
 manifest=dict(transport_source_sha256=hashlib.sha256((here/'cluster_reliable.h').read_bytes()).hexdigest(),worker=a.worker,reliable=a.reliable,pinch_test=a.pinch_test,nav_translate=a.nav_translate,external_config=a.external_config,nav_compat=(a.nav_compat or a.nav_translate),live=a.live,map_only=a.map_only,aux_map=a.aux_map,stock_md5=hashlib.md5(stock).hexdigest(),receiver_sha256=hashlib.sha256((here/'receiver.c').read_bytes()).hexdigest(),observer_sha256=hashlib.sha256((here.parent/'aacluster'/'diagnostics'/'protocol_trace.c').read_bytes()).hexdigest(),variants=variants)
 manifest['nav_snapshot']=a.nav_translate
-if abi=='1899':manifest['stock_abi']=abi
+if abi in REBASED:manifest['stock_abi']=abi
 manifest['startup_focus']=a.startup_focus
 if a.startup_focus:
  manifest['startup_focus_source_sha256']=hashlib.sha256((here/'cluster_start_focus.h').read_bytes()).hexdigest()

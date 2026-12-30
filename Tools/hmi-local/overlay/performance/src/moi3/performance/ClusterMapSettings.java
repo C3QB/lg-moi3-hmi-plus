@@ -29,18 +29,26 @@ final class ClusterMapSettings {
     private ClusterMapSettings(){}
 
     // Keep the persisted aspect-ratio field/IDs compatible; it is no longer a UI option.
-    static int[] kinds(){int[] result=new int[COUNT+3];int at=0;result[at++]=RESTART;result[at++]=STATUS;result[at++]=ClusterQualitySettings.FPS;for(int i=0;i<COUNT;i++)if(BASE+i!=108)result[at++]=BASE+i;result[at]=RESET;return result;}
-    static boolean owns(int kind){return ClusterQualitySettings.owns(kind)||kind>=BASE&&kind<=RESET||kind==RESTART||kind==AA_SETTINGS||MapSourceSettings.owns(kind);}
+    static int[] kinds(){
+        int[] result=new int[COUNT+4];int at=0;
+        if(AndroidAutoAreaSettings.available())result[at++]=AndroidAutoAreaSettings.KIND;
+        result[at++]=RESTART;result[at++]=STATUS;
+        result[at++]=ClusterQualitySettings.FPS;
+        for(int i=0;i<COUNT;i++)if(BASE+i!=108)result[at++]=BASE+i;
+        result[at++]=RESET;return Arrays.copyOf(result,at);
+    }
+    static boolean owns(int kind){return kind==AndroidAutoAreaSettings.KIND||ClusterQualitySettings.owns(kind)||kind>=BASE&&kind<=RESET||kind==RESTART||kind==AA_SETTINGS||MapSourceSettings.owns(kind);}
     static boolean enabled(int kind){
         if(kind==AA_SETTINGS)return MapSourceSettings.selected(MapSourceSettings.CLUSTER)==MapSourceSettings.ANDROID_AUTO;
         if(!owns(kind)||MapSourceSettings.owns(kind))return true;
-        if(kind==STATUS)return true;
+        if(kind==STATUS||kind==AndroidAutoAreaSettings.KIND)return true;
         return MapSourceSettings.selected(MapSourceSettings.CLUSTER)==MapSourceSettings.ANDROID_AUTO;
     }
-    static boolean isBoolean(int kind){return kind==100||kind==101||kind==108||kind==112||kind==114;}
+    static boolean isBoolean(int kind){return kind==AndroidAutoAreaSettings.KIND||kind==100||kind==101||kind==108||kind==112||kind==114;}
     static String shortLabel(int kind){
         if(ClusterQualitySettings.owns(kind))return ClusterQualitySettings.label(kind);
         if(kind==AA_SETTINGS)return text("maps.androidAutoSettings");
+        if(kind==AndroidAutoAreaSettings.KIND)return text("maps.fullArea");
         if(MapSourceSettings.owns(kind))return MapSourceSettings.label(kind);
         if(kind==RESTART)return text("maps.restartMap");
         if(kind==STATUS)return text("maps.apply");
@@ -50,19 +58,31 @@ final class ClusterMapSettings {
         return kind==100||kind==101||kind==109||kind==110?TileText.format("maps.restartAA",label):label;
     }
     static String label(int kind){
-        if(ClusterQualitySettings.owns(kind)||kind==AA_SETTINGS||kind==RESTART||MapSourceSettings.owns(kind))return shortLabel(kind);
+        if(ClusterQualitySettings.owns(kind)||kind==AndroidAutoAreaSettings.KIND||kind==AA_SETTINGS||kind==RESTART||MapSourceSettings.owns(kind))return shortLabel(kind);
         if(kind==STATUS)return text("maps.cluster");
         String label=kind==RESET?text("maps.reset"):text("maps."+LABELS[kind-BASE]);
         return TileText.format("maps.clusterLabel",label);
     }
-    static int count(int kind){return ClusterQualitySettings.owns(kind)?ClusterQualitySettings.count(kind):MapSourceSettings.owns(kind)?MapSourceSettings.count(kind):kind==STATUS||kind==RESTART||kind==AA_SETTINGS?1:kind==RESET?2:MAX[kind-BASE]-MIN[kind-BASE]+1;}
+    static int count(int kind){return kind==AndroidAutoAreaSettings.KIND?2:ClusterQualitySettings.owns(kind)?ClusterQualitySettings.count(kind):MapSourceSettings.owns(kind)?MapSourceSettings.count(kind):kind==STATUS||kind==RESTART||kind==AA_SETTINGS?1:kind==RESET?2:MAX[kind-BASE]-MIN[kind-BASE]+1;}
     static synchronized int selected(int kind){
         load();
         if(ClusterQualitySettings.owns(kind))return ClusterQualitySettings.selected(kind);
         if(kind==AA_SETTINGS)return 0;
+        if(kind==AndroidAutoAreaSettings.KIND)return checked(kind)?1:0;
         return MapSourceSettings.owns(kind)?MapSourceSettings.selected(kind):kind>=STATUS?0:values[kind-BASE]-MIN[kind-BASE];
     }
-    static synchronized boolean checked(int kind){load();return values[kind-BASE]!=0;}
+    /** The part of the 1280x480 Android Auto surface that holds the map, and the middle of that map: x, y, width, height, middle x, middle y.
+     *  Same sums as cluster_layout.h; the position and margins for the cockpit also move the picture that the home screen shows. */
+    static synchronized int[] picture(){
+        load();
+        float x=values[6],y=values[4],w=1280-values[6]-values[7],h=480-values[4]-values[5],width=w,height=h;
+        if(values[8]!=0){float scale=Math.min(w/1280,h/480);width=1280*scale;height=480*scale;}
+        float left=x+(w-width)/2+values[2],top=y+(h-height)/2+values[3];
+        int x0=(int)Math.ceil(Math.max(x,left)),y0=(int)Math.ceil(Math.max(y,top));
+        int x1=(int)Math.floor(Math.min(x+w,left+width)),y1=(int)Math.floor(Math.min(y+h,top+height));
+        return new int[]{x0,y0,x1-x0,y1-y0,Math.round(left+width/2),Math.round(top+height/2)};
+    }
+    static synchronized boolean checked(int kind){if(kind==AndroidAutoAreaSettings.KIND)return AndroidAutoAreaSettings.checked();load();return values[kind-BASE]!=0;}
     static String option(int kind,int index){
         if(index<0||index>=count(kind))throw new IllegalArgumentException("Invalid cluster option");
         if(ClusterQualitySettings.owns(kind))return ClusterQualitySettings.option(kind,index);
@@ -83,6 +103,10 @@ final class ClusterMapSettings {
             try{if(ClusterQualitySettings.select(desired().toAbsolutePath().getParent(),kind,index)){message=phoneChange()?"maps.status.restartAA":"maps.status.queued";revision++;}}
             catch(IOException failure){message=failure.getMessage()!=null&&failure.getMessage().startsWith("reopen settings")?"maps.status.reopen":"maps.status.saveFailed";revision++;System.err.println("[CLUSTER QUALITY] "+failure);}
             return;
+        }
+        if(kind==AndroidAutoAreaSettings.KIND){
+            if(!AndroidAutoAreaSettings.select(index==1))message="maps.status.saveFailed";
+            revision++;return;
         }
         if(kind==RESTART){
             Path parent=desired().toAbsolutePath().getParent(),temp=null;

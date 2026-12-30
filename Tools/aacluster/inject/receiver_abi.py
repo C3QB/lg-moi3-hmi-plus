@@ -6,6 +6,8 @@ import re
 REFERENCE_MD5 = '75f7cc58afcef35670dcfbd148f23618'
 MU1899_SHA256 = '1e457b37747d8387be4219780377d8e199f2ef1f492f3f88c6663e066e2ad95c'
 MU1899_AAP_SITES = (0xf7e5c, 0xf7e88)
+MU0889_SHA256 = 'dec88e9d82fb4c9d0c593628927221a934d73fd80a0848035ead372f99389ddf'
+MU0889_AAP_SITES = (0xe2c4c, 0xe2c78)
 
 # The stock exports and vtable symbols identify these addresses. The eight
 # hooked GOT relocations, five pthread PLT entries and DT_INIT are shared.
@@ -52,33 +54,85 @@ MU1899_ADDRESSES = {
     0x2798a8: 0x2797c8, # ProtocolEndpointBase vptr
 }
 
+MU0889_ADDRESSES = {
+    0xeba70: 0xe2d08,  # Controller::handleVersionResponse
+    0xf6390: 0xf08e0,  # VideoSink::addDiscoveryInfo
+    0xf6778: 0xf0cc8,  # VideoSink::addSupportedConfiguration
+    0xf69d0: 0xf0f20,  # VideoSink::setVideoFocus
+    0xf6b00: 0xf1050,  # VideoSink::handleSetup
+    0xf7100: 0x100480, # ProtocolEndpointBase::onChannelOpened
+    0xf7188: 0x100508, # ProtocolEndpointBase::onChannelClosed
+    0xfa6f0: 0xe0f10,  # MediaSinkBase::ackFrames
+    0xfcc70: 0x100958, # NavigationStatusEndpoint::handleNavigationNextTurnEvent
+    0xfcda8: 0x100a90, # NavigationStatusEndpoint::handleNavigationDistanceEvent
+    0xfce20: 0x100b08, # NavigationStatusEndpoint::routeMessage
+    0x103328: 0xefec0,  # GalReceiver::prepareShutdown
+    0x104ac8: 0xf16f8,  # MessageRouter::shutdown
+    0x104b48: 0xf1778,  # MessageRouter::handleChannelOpenReq
+    0x104d60: 0xf1990,  # MessageRouter::sendUnexpectedMessage
+    0x104e28: 0xf1a58,  # MessageRouter::routeMessage
+    0x105038: 0xf1c68,  # MessageRouter::queueOutgoing
+    0x1050d8: 0xf1d08,  # MessageRouter::populateServiceDiscoveryResponse
+    0x12a838: 0x12a8c8, # ServiceDiscoveryResponse constructor
+    0x12ab38: 0x12abc8, # ServiceDiscoveryResponse destructor
+    0x12c3c8: 0x12c458, # MediaSinkService constructor
+    0x12c508: 0x12c598, # MediaSinkService destructor
+    0x12c940: 0x12c9d0, # VideoConfiguration constructor
+    0x12cb00: 0x12cb90, # VideoConfiguration destructor
+    0x12e9f8: 0x12ea88, # InputSourceService constructor
+    0x12eb88: 0x12ec18, # InputSourceService destructor
+    0x14b768: 0x14b7f8, # KeyBindingRequest constructor
+    0x14b8a8: 0x14b938, # KeyBindingRequest destructor
+    0x166d00: 0x166d90, # NavigationNextTurnEvent constructor
+    0x166e70: 0x166f00, # NavigationNextTurnEvent destructor
+    0x167188: 0x167218, # NavigationNextTurnDistanceEvent constructor
+    0x167290: 0x167320, # NavigationNextTurnDistanceEvent destructor
+    0x169e18: 0x169ea8, # VideoConfiguration::MergeFrom
+    0x18c8d0: 0x18c960, # MediaSinkService::MergeFrom
+    0x18ce90: 0x18cf20, # InputSourceService::MergeFrom
+    0x18e4e0: 0x18e570, # ServiceDiscoveryResponse::MergeFrom
+    0x1ec6e8: 0x1ec778, # MessageLite::ParseFromArray
+    0x279658: 0x279918, # InputSource vptr
+    0x279808: 0x279980, # VideoSink vptr
+    0x2798a8: 0x279b98, # ProtocolEndpointBase vptr
+}
+
+# Firmware whose factory addresses differ from the reference build.
+REBASED = {
+    '1899': (MU1899_SHA256, MU1899_ADDRESSES, MU1899_AAP_SITES),
+    '0889': (MU0889_SHA256, MU0889_ADDRESSES, MU0889_AAP_SITES),
+}
+
 
 def stock_abi(raw):
-    if hashlib.sha256(raw).hexdigest() == MU1899_SHA256:
-        return '1899'
+    digest = hashlib.sha256(raw).hexdigest()
+    for version, (expected, _, _) in REBASED.items():
+        if digest == expected:
+            return version
     if hashlib.md5(raw).hexdigest() == REFERENCE_MD5:
         return 'reference'
     return None
 
 
-def stage_receiver_source(here, output):
+def stage_receiver_source(here, output, abi='1899'):
     """Rebase the factory address literals in the two receiver source files."""
     files = ('moi3-aa-cluster/receiver.c', 'aacluster/diagnostics/protocol_trace.c')
+    addresses = REBASED[abi][1]
     used = set()
 
     def replace(match):
         address = int(match[0], 16)
-        if address not in MU1899_ADDRESSES:
+        if address not in addresses:
             return match[0]
         used.add(address)
-        return hex(MU1899_ADDRESSES[address])
+        return hex(addresses[address])
 
     for relative in files:
         target = output / relative
         target.parent.mkdir(parents=True, exist_ok=True)
         source = (here.parent / relative).read_text(encoding='utf-8')
         target.write_text(re.sub(r'\b0x[0-9a-fA-F]+\b', replace, source), encoding='utf-8')
-    if used != MU1899_ADDRESSES.keys():
-        missing = ', '.join(hex(address) for address in sorted(MU1899_ADDRESSES.keys() - used))
-        raise ValueError(f'MU1899 factory address profile is out of sync: {missing}')
+    if used != addresses.keys():
+        missing = ', '.join(hex(address) for address in sorted(addresses.keys() - used))
+        raise ValueError(f'MU{abi} factory address profile is out of sync: {missing}')
     return output / files[0]

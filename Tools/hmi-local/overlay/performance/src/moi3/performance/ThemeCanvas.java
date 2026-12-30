@@ -16,8 +16,6 @@ import de.vw.mib.graphics.mesh.Primitives.Type;
 import de.vw.mib.graphics.mesh.VertexBuffer;
 import de.vw.mib.graphics.mesh.VertexBufferStreamMapping;
 import de.vw.mib.graphics.mesh.VertexFormat;
-import de.vw.mib.graphics.mesh.VertexFormat.VertexAttribute.DataType;
-import de.vw.mib.graphics.mesh.VertexFormat.VertexAttribute.Semantic;
 import de.vw.mib.widgets.models.ViewModel;
 import de.vw.mib.widgets.models.WidgetModel;
 import de.vw.mib.widgets.ui.AbstractWidgetUI;
@@ -151,7 +149,7 @@ final class ThemeCanvas extends AbstractWidgetUI {
 
         Mesh(MeshManager manager, int capacity) throws GraphicsException {
             VertexFormat format = new VertexFormat();
-            format.addVertexAttribute(DataType.FLOAT, 2, false, Semantic.POSITION);
+            MeshFormat.position(format);
             this.capacity = capacity;
             coordinates = ByteBuffer.allocateDirect(capacity * format.getVertexSize()).order(ByteOrder.nativeOrder());
             strip = new Primitives(Type.TRIANGLE_STRIP, 0, capacity - 1);

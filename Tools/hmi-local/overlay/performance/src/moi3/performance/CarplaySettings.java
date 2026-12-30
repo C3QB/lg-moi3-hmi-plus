@@ -1,10 +1,6 @@
 // Copyright (c) 2026 jilleb, https://github.com/jilleb/lg-moi3-hmi-plus
 package moi3.performance;
 
-import de.vw.mib.asl.baseservice.phoneconnectionmanager.PhoneConnectionManagerBaseServiceAPI;
-import de.vw.mib.asl.internal.smartphoneintegration.common.DeviceASLExtended;
-import de.vw.mib.asl.internal.smartphoneintegration.processor.Processor;
-import de.vw.mib.asl.internal.smartphoneintegration.target.HsmTarget;
 import java.io.ByteArrayOutputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
@@ -47,8 +43,11 @@ final class CarplaySettings {
 
     private CarplaySettings(){}
 
-    static int[] kinds(){return new int[]{CENTER_MAP,PRESET,SAFE_AREA,VIEW,POSITION,SPEED_LIMIT,COMPASS,ETA,RECONNECT,RESET,
-        INSET_TOP,INSET_BOTTOM,INSET_LEFT,INSET_RIGHT};}
+    static int[] kinds(){
+        int[] rows={CENTER_MAP,PRESET,SAFE_AREA,VIEW,POSITION,SPEED_LIMIT,COMPASS,ETA,RECONNECT,RESET,
+            INSET_TOP,INSET_BOTTOM,INSET_LEFT,INSET_RIGHT};
+        return CarplayReconnect.available()?rows:Arrays.stream(rows).filter(kind->kind!=RECONNECT).toArray();
+    }
     static boolean owns(int kind){return kind>=PAGE&&kind<=INSET_RIGHT;}
     static boolean ownsInset(int kind){return kind>=INSET_TOP&&kind<=INSET_RIGHT;}
     static boolean isBoolean(int kind){return kind==CENTER_MAP;}
@@ -133,7 +132,7 @@ final class CarplaySettings {
         load();
         if(!owns(kind)||!enabled(kind)||index<0||index>=count(kind))return;
         if(kind==RECONNECT){
-            reconnectStatus=reconnectCarPlay();
+            reconnectStatus=CarplayReconnect.request();
             reconnectUntil=System.nanoTime()+5_000_000_000L;
             revision++;return;
         }
@@ -258,24 +257,5 @@ final class CarplaySettings {
             try(FileOutputStream out=new FileOutputStream(temp.toFile())){out.write(bytes);out.getFD().sync();}
             Files.move(temp,path,StandardCopyOption.REPLACE_EXISTING,StandardCopyOption.ATOMIC_MOVE);loadedFile=bytes;
         }finally{Files.deleteIfExists(temp);}
-    }
-    private static String reconnectCarPlay(){
-        try{
-            Processor processor=Processor.getInstance();
-            HsmTarget target=processor.getTarget();
-            if(target==null||target.getGlobalProperties()==null)return "vehicle.status.temporary";
-            DeviceASLExtended device=target.getGlobalProperties().getCurrentConnectedDevice();
-            if(device==null)return "vehicle.status.temporary";
-            int service=processor.mapTechnologyToServiceType(device.getCurrentConnectedTechnology());
-            if(service!=PhoneConnectionManagerBaseServiceAPI.Enumerations.ServiceType.SERVICETYPE_CARPLAY)return "vehicle.status.temporary";
-            String id=device.getUniqueDeviceID();
-            PhoneConnectionManagerBaseServiceAPI manager=target.getPhoneConnectionManagerBaseService();
-            if(manager==null||id==null||id.isEmpty())return "vehicle.status.temporary";
-            manager.requests().reconnectService(new PhoneConnectionManagerBaseServiceAPI.Response.Adapter(),id,service);
-            return "maps.status.restartRequested";
-        }catch(RuntimeException|LinkageError failure){
-            System.err.println("[CARPLAY SETTINGS] CarPlay reconnect: "+failure);
-            return "maps.status.restartFailed";
-        }
     }
 }

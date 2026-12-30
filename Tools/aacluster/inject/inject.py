@@ -28,7 +28,7 @@ import hashlib
 import struct
 import sys
 
-from receiver_abi import MU1899_AAP_SITES, REFERENCE_MD5 as STOCK_MD5, stock_abi
+from receiver_abi import REBASED, REFERENCE_MD5 as STOCK_MD5, stock_abi
 
 # payload.c sentinel (little-endian in the file)
 SEG_SENTINEL = 0xA11CEB10B10B10A1
@@ -189,7 +189,7 @@ def main():
               % old_init)
 
     if do_aap:
-        sites = AAP_SITES if abi != '1899' else dict.fromkeys(MU1899_AAP_SITES, (0x528000A2, 0x528000E2))
+        sites = AAP_SITES if abi not in REBASED else dict.fromkeys(REBASED[abi][2], (0x528000A2, 0x528000E2))
         for off, (want, new) in sorted(sites.items()):
             cur = struct.unpack_from("<I", elf.raw, off)[0]
             if cur != want:

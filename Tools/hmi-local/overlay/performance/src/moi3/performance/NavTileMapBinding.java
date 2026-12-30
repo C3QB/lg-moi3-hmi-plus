@@ -83,7 +83,7 @@ final class NavTileMapBinding {
             }
         }
     }
-    private static int surface(){
+    static int surface(){
         int selected=MapSourceSettings.selected(MapSourceSettings.TILE);
         if(selected==MapSourceSettings.CARPLAY&&carplayAvailable)return CARPLAY;
         if(selected==MapSourceSettings.ANDROID_AUTO&&available)return AA;
@@ -127,7 +127,7 @@ final class NavTileMapBinding {
             return age>=0&&age<3000&&Arrays.equals(bounded(marker,2),CARPLAY_LIVE);
         }catch(IOException absent){return false;}
     }
-    private static void startWatch(){
+    static void startWatch(){
         if(watching||!Boolean.getBoolean("moi3.oncar"))return;watching=true;
         final Path directory=Paths.get("/vw/moi3-hmi-trial");
         Thread worker=new Thread(new Runnable(){public void run(){

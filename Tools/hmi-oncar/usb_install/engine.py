@@ -465,6 +465,8 @@ class Device(object):
         if os.geteuid() != 0 and not self.root:
             raise Stop('Root access is required')
         self.support = self.platform(package)
+        if self.hmi_variant(package).get('screen') and self.support['status'] != 'supported':
+            raise Stop(self.wrong_unit(self.hmi_variant(package)['screen']))
         if package.get('other_firmware') == 'reject' and self.support['status'] != 'supported':
             raise Stop('This release requires a verified HMI firmware build')
         if package.get('requires_native_aa') and not self.support['native_enabled']:
@@ -495,6 +497,41 @@ class Device(object):
             self.verify_owned(require_current=False)
             if self.current() and package['sequence'] < load(os.path.join(self.current(), 'installed.json'))['sequence']:
                 raise Stop('USB release is older; use Roll back or a newer package')
+
+    def hmi_variant(self, package):
+        return package.get('hmi_variants', {}).get(self.support['version']) or {}
+
+    def wrong_unit(self, screen):
+        """One firmware version exists for several screens. Its views have other sizes there, so the skin has to match."""
+        try:
+            info = text(regular(self.p('/vw/hmi/Resources/skin2/info.txt')))
+        except (Stop, IOError, OSError, UnicodeError):
+            info = ''
+        found = re.search(r'(?m)^skin\.modname=([A-Za-z0-9_]{1,40})\s*$', info)
+        name = found.group(1) if found else ''
+        if name and screen['skin'] not in name.split('_'):
+            return 'HMI+ for %s needs the %s screen. This unit has another screen (%s). Nothing was changed' % (
+                self.support['version'], screen['name'], name)
+        return 'HMI+ for %s was only checked on one build with the %s screen. This unit differs. Nothing was changed' % (
+            self.support['version'], screen['name'])
+
+    def module_ids(self, package):
+        return self.hmi_variant(package).get('module_ids') or package['module_ids']
+
+    def select_modules(self, package, staging):
+        """Replace the shared module set on firmware that has its own."""
+        folder = self.hmi_variant(package).get('modules')
+        if folder is None:
+            return
+        if folder != 'hmi-variants/' + self.support['version'] + '/':
+            raise Stop('Unexpected module set path')
+        expected = dict((key[len(folder):], value) for key, value in package['files'].items() if key.startswith(folder))
+        names = set('modules/' + name + '.jar' for name in self.module_ids(package))
+        if set(expected) != names | set(('loader.jar', 'manifest.json', 'modules.properties')):
+            raise Stop('Invalid module set inventory')
+        shutil.rmtree(os.path.join(staging, 'hmi/modules'))
+        copy_listed_tree(self.usb, staging, package['files'], folder, 'hmi')
+        verify(os.path.join(staging, 'hmi'), expected)
 
     def reference(self, package):
         return package['stock'][compatibility.REFERENCE_MAIN]
@@ -582,6 +619,8 @@ class Device(object):
                       main_sha256=platform[main_path],platform=platform,native_stock=native_original,native_enabled=native_enabled)
         if variants is not None:
             result['native_variant'] = selected or 'unknown'
+        if hmi_variant is not None and hmi_variant.get('optional_audio'):
+            result['optional_audio'] = True
         return result
 
     def verify_owned(self, require_current=True, verify_payload=True):
@@ -623,7 +662,7 @@ class Device(object):
             original,patched,existed=self.audio()
             return original,patched,existed,True,''
         except (Stop,IOError,OSError) as error:
-            if self.support['status']!='experimental':raise
+            if self.support['status']!='experimental' and not self.support.get('optional_audio'):raise
             path=self.p(AUDIO)
             existed=os.path.isfile(path) and not os.path.islink(path)
             original=read(path) if existed else b''
@@ -633,7 +672,7 @@ class Device(object):
         folder = os.path.join(stage, 'hmi/modules')
         target = self.support['main_sha256']
         reference = self.reference(package) if self.needs_launcher_adaptation() else None
-        core = set(package['module_ids'])
+        core = set(self.module_ids(package))
         extra = {}
         if current:
             old = load(os.path.join(current, 'installed.json'))
@@ -776,6 +815,7 @@ class Device(object):
             for name in ('hmi', 'cluster'):
                 copy_listed_tree(self.usb, staging, package['files'], 'system/'+name+'/', name)
             copy_listed_tree(self.usb, staging, package['files'], 'installer/', 'installer')
+            self.select_modules(package, staging)
             current = self.current()
             extras = self.addons(staging, package, current)
             esd = os.path.join(staging, 'esd')
@@ -797,8 +837,12 @@ class Device(object):
             save(os.path.join(staging, 'audio-before.json'), dict(existed=existed, sha256=hashlib.sha256(original).hexdigest()))
             atomic(os.path.join(staging, 'audio-before.xml'), original)
             # Check copied immutable payload again, detecting removal/change during copying.
+            own_modules = self.hmi_variant(package).get('modules')
             for name in ('hmi', 'cluster'):
                 expected = dict((key[len('system/'+name+'/'):], val) for key, val in package['files'].items() if key.startswith('system/'+name+'/'))
+                if name == 'hmi' and own_modules:
+                    expected = dict((key, val) for key, val in expected.items() if not key.startswith('modules/'))
+                    expected.update((key[len(own_modules):], val) for key, val in package['files'].items() if key.startswith(own_modules))
                 verify(os.path.join(staging, name), expected)
             verify(os.path.join(staging, 'installer'), dict((key[len('installer/'):], val) for key, val in package['files'].items() if key.startswith('installer/')))
             variant = self.support.get('native_variant')
@@ -877,7 +921,7 @@ class Device(object):
                     self.label(path, 'common::lib')
             selected_hashes = (native_variants(package)[variant]['native_hashes']
                                if variant not in (None, 'unknown') else package['native_hashes'])
-            metadata = dict(release=package['release'], sequence=package['sequence'], content_signature=identity, module_ids=package['module_ids'], extras=extras,
+            metadata = dict(release=package['release'], sequence=package['sequence'], content_signature=identity, module_ids=self.module_ids(package), extras=extras,
                             native_hashes=selected_hashes, compatibility=self.support,audio_enabled=audio_enabled,audio_reason=audio_reason,
                             files=files(staging), package_sha256=digest(os.path.join(self.usb, 'package.json')))
             save(os.path.join(staging, 'installed.json'), metadata)
@@ -1574,7 +1618,11 @@ class Device(object):
                     self.p(HOME+'/logs/boot.log'), self.p(HOME+'/logs/result.txt'),
                     self.p('/run/hmiplus/boot-health.gate'), self.p('/run/hmiplus-carplay/ready'),
                     self.p('/tmp/moi3-aa-cluster/guard.log'),
-                    self.p('/tmp/moi3-aa-cluster/cluster-live.log')]
+                    self.p('/tmp/moi3-aa-cluster/cluster-live.log'), self.p('/run/hmiplus-carplay/sender.state')]
+        settings = self.p('/vw/moi3-hmi-trial')
+        sources += [os.path.join(settings, name) for name in
+                    ('hmiplus.log', 'hmiplus.log.1', 'cluster-map.ini', 'map-selection.ini', 'map-sources.ini', 'cluster-map.state',
+                     'carplay.ini', 'cluster-quality.profile', 'cluster-quality.applied')]
         current = self.current()
         for path in sources:
             if os.path.isfile(path) and not os.path.islink(path):

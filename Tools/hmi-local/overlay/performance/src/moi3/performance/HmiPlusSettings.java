@@ -18,6 +18,7 @@ public final class HmiPlusSettings {
     static int[] creditRows(){return new int[]{CREDIT_DEVELOPER,CREDIT_CO_DEVELOPER,CREDIT_CARPLAY,CREDIT_LONSDALEITE,CREDIT_DFERRANDIZMONT,CREDIT_FRENCH,CREDIT_POLISH,CREDIT_PORTUGUESE,CREDIT_RUSSIAN,CREDIT_DANISH,CREDIT_BULGARIAN,
         CREDIT_THANKS,CREDIT_NO_THANKS,CREDIT_DISTRIBUTION,CREDIT_PURCHASE_WARNING,CREDIT_COPYRIGHT};}
     static int[] kinds(){
+        if(HmiGeneration.H40)return new int[]{DISPLAY,MAPS,VEHICLE,UPDATES,CREDITS};
         int[] rows={DISPLAY,MAPS,VEHICLE,CUSTOMIZATION,UPDATES,STARTSCREEN,RESOURCES,CREDITS};
         if(VehicleSettings.soundsAvailable()){rows=Arrays.copyOf(rows,rows.length+1);rows[rows.length-1]=SOUNDS;}
         try{Class.forName("LocalScreens").getMethod("requestNavCustomization");rows=Arrays.copyOf(rows,rows.length+1);rows[rows.length-1]=NATIVE_NAVIGATION;}

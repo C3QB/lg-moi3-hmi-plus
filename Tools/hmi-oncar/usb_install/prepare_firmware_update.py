@@ -6,11 +6,15 @@ from copy import copy
 from dataclasses import dataclass, field
 import json
 from pathlib import Path
+import sys
 from tempfile import TemporaryDirectory
 from typing import Callable, Optional
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from module_tools import validate_release  # noqa: E402
 from mu1969_hmi import build_tile_runtime
+from mu0889_native import CARPLAY_FIRMWARE_0889
 from mu1899_native import CARPLAY_FIRMWARE_1899
 from prepare_smartlink_update import (
     CLUSTER, HERE, SMARTLINK, build_payloads, json_bytes, pinned, sha, upstream_patches,
@@ -35,6 +39,10 @@ class FirmwareUpdate:
     smartlink_stock: dict = field(default_factory=dict)
     carplay_changes: Optional[Callable] = None
     minimum_sequence: int = 0
+    own_modules: bool = False     # Ship a separate module set, built by build_mu0889.py
+    supervisor: bool = False      # Needs the maintained cluster supervisor instead of the one in the base package
+    optional_audio: bool = False  # Install without the audio change if this unit has another audio table
+    screen: Optional[dict] = None  # Refuse units of this firmware with other files, such as those of another screen
 
 
 def definitions(source):
@@ -63,7 +71,7 @@ def carplay_activation(base_source, update, patches):
         before, after = definitions_base[name], definitions_live[name]
         snippet = ''.join(live_lines[after.lineno - 1:after.end_lineno])
         if name == 'firmware':
-            snippet = snippet.replace(CARPLAY_FIRMWARE_1899, '')
+            snippet = snippet.replace(CARPLAY_FIRMWARE_1899, '').replace(CARPLAY_FIRMWARE_0889, '')
         result[before.lineno - 1:before.end_lineno] = snippet.splitlines(keepends=True)
     return ''.join(result).encode('utf-8')
 
@@ -83,6 +91,9 @@ def cluster_changes(archive, dump, update, patches):
     elif update.smartlink_stock.get('carplay'):
         activation = CLUSTER + 'activate.py'
         changes[activation] = carplay_activation(archive.read(activation).decode('utf-8'), update, patches)
+    if update.supervisor:
+        source = (HERE.parents[1] / 'moi3-aa-cluster/cluster-supervisor.sh').read_bytes().replace(b'\r\n', b'\n')
+        changes[CLUSTER + 'cluster-supervisor.sh'] = source
     if not changes:
         return changes
     checksum = CLUSTER + 'SHA256SUMS'
@@ -93,7 +104,17 @@ def cluster_changes(archive, dump, update, patches):
     return changes
 
 
-def assemble(archive, dump, reference, update, release, patches):
+def module_set(update, modules):
+    """Return the firmware's own module files. The engine installs them instead of system/hmi."""
+    release = validate_release(modules)
+    main = next(digest for path, digest in update.stock_hmi.items() if path.startswith('/vw/hmi/jar/'))
+    if release['main_jar_sha256'] != main:
+        raise ValueError(f'The module set was not built for MU{update.software}')
+    names = ['loader.jar', 'manifest.json', 'modules.properties', *(module['jar'] for module in release['modules'])]
+    return [module['id'] for module in release['modules']], {name: (modules / name).read_bytes() for name in names}
+
+
+def assemble(archive, dump, reference, update, release, patches, modules=None):
     for path, digest in update.stock_hmi.items():
         pinned(dump / path.lstrip('/'), digest)
     package_member = 'HMI+/package.json'
@@ -115,14 +136,24 @@ def assemble(archive, dump, reference, update, release, patches):
     changes.update(('HMI+/' + native_folder + name, data) for name, data in native.items())
     package['supported_software'].append(software)
     package['supported_firmware'].append(firmware)
-    package['hmi_variants'][firmware] = {'stock': update.stock_hmi, 'native_variant': software}
+    variant = {'stock': update.stock_hmi, 'native_variant': software}
+    if update.optional_audio:
+        variant['optional_audio'] = True
+    if update.screen:
+        variant['screen'] = update.screen
+    if update.own_modules:
+        folder = f'hmi-variants/{firmware}/'
+        variant['module_ids'], files = module_set(update, modules)
+        variant['modules'] = folder
+        changes.update(('HMI+/' + folder + name, data) for name, data in files.items())
+    package['hmi_variants'][firmware] = variant
     package.update(base=package['release'], release=release,
                    sequence=max(package['sequence'] + 1, update.minimum_sequence))
 
     runtime_member = HMI + 'modules/tile-runtime.jar'
     config_member = HMI + 'modules.properties'
     original_runtime = archive.read(runtime_member)
-    runtime = build_tile_runtime(original_runtime, dump, firmware, update.stock_skins)
+    runtime = build_tile_runtime(original_runtime, dump, firmware, update.stock_skins) if update.stock_skins else original_runtime
     if runtime != original_runtime:
         module = next(item for item in manifest['modules'] if item['id'] == 'tile-runtime')
         config = replace_once(archive.read(config_member).decode(), 'tile-runtime.sha256=' + module['sha256'],
@@ -141,13 +172,13 @@ def assemble(archive, dump, reference, update, release, patches):
     return changes
 
 
-def build(update, release, base, base_sha, dump, reference, upstream, out):
+def build(update, release, base, base_sha, dump, reference, upstream, out, modules=None):
     pinned(base, base_sha)
     patches = upstream_patches(upstream) if update.smartlink_stock else {}
     out.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(dir=out) as directory, ZipFile(base) as archive:
         work = Path(directory)
-        changes = assemble(archive, dump, reference, update, release, patches)
+        changes = assemble(archive, dump, reference, update, release, patches, modules)
         software = sorted(json.loads(changes['HMI+/package.json'])['supported_software'])
         filename = 'HMIPlus-v1.3-MOI3-' + '-'.join(software) + '.zip'
         target = out / filename

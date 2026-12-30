@@ -9,8 +9,13 @@ socket_path=$base/live.sock
 projection_service=androidauto.service
 stopping_state=androidauto_stopping
 waiting_state=waiting_androidauto
-socket_uid=939
-socket_label=androidauto::app
+# MU0889 runs Android Auto as another user and without its own SMACK label.
+aa_owner=${CLUSTER_AA_OWNER:-939:44}
+aa_label=${CLUSTER_AA_LABEL:-androidauto::app}
+case "$aa_owner" in *[!0-9:]*|:*|*:|*:*:*) echo 'Invalid Android Auto owner';exit 2;; [0-9]*:[0-9]*) ;; *) exit 2;; esac
+case "$aa_label" in '*'|androidauto::app) ;; *) echo 'Invalid Android Auto label';exit 2;; esac
+socket_owner=$aa_owner
+socket_label=$aa_label
 case "$provider" in
  android_auto) ;;
  carplay)
@@ -20,7 +25,7 @@ case "$provider" in
   projection_service=carplay.service
   stopping_state=carplay_stopping
   waiting_state=waiting_carplay
-  socket_uid=986
+  socket_owner=986:44
   socket_label=_
   [ "${CLUSTER_TILE_ENABLED:-0}" = 0 ] || { echo 'CarPlay tile routing is not enabled';exit 2; }
   ;;
@@ -87,9 +92,9 @@ fi
 exec >>"$base/guard.log" 2>&1
 if [ "$quality_profile" = 1 ];then
  quality_main_pid=$(systemctl show androidauto.service -p MainPID) || exit 2
- quality_values=$(python - "$base" "${CLUSTER_QUALITY_DESIRED:-/vw/moi3-hmi-trial/cluster-quality.profile}" "$quality_main_pid" <<'PY'
+ quality_values=$(python - "$base" "${CLUSTER_QUALITY_DESIRED:-/vw/moi3-hmi-trial/cluster-quality.profile}" "$quality_main_pid" "$aa_label" <<'PY'
 import os, re, stat, subprocess, sys, tempfile
-base, desired, main_pid = sys.argv[1:]
+base, desired, main_pid, label = sys.argv[1:]
 active = os.path.join(base, 'cluster-quality.active')
 def read(path):
     try:
@@ -134,7 +139,7 @@ if main_pid == 'MainPID=0':
         selected = previous or b'720 30'
 else:
     selected = previous or b'720 30'
-publish(active, selected, 'androidauto::app')
+publish(active, selected, label)
 applied = os.path.join(os.path.dirname(desired), 'cluster-quality.applied')
 if os.path.isdir(os.path.dirname(applied)):
     try:
@@ -858,7 +863,7 @@ publish_map_state 0
 if [ "$provider" = android_auto ] && [ "$base" = /tmp/moi3-aa-cluster ];then
  nav_input=$(mktemp "$base/.navigation.XXXXXX") || nav_input=
  if [ -n "$nav_input" ];then
-  if chown 939:44 "$nav_input" && chmod 660 "$nav_input" && chsmack -a androidauto::app "$nav_input" &&
+  if chown "$aa_owner" "$nav_input" && chmod 660 "$nav_input" && chsmack -a "$aa_label" "$nav_input" &&
      mv -f "$nav_input" "$base/navigation.in";then :;else rm -f "$nav_input" || true;fi
  fi
 fi
@@ -938,7 +943,7 @@ while :; do
    attempt=$((attempt+1));sleep 1
   done
   if [ "$ready" = 1 ]; then
-   chown "$socket_uid:44" "$socket_path"
+   chown "$socket_owner" "$socket_path"
    chsmack -a "$socket_label" "$socket_path"
    if [ "$provider" = carplay ];then
     python "$base/carplay-receiver-control.py" enable "$$" || { echo 'CARPLAY_RECEIVER_ENABLE_FAILED';exit 1; }

@@ -202,8 +202,7 @@ public final class VectorInstrumentsUI extends AbstractInstrumentsUI {
 
         FillArcMesh(MeshManager manager,int capacity)throws GraphicsException {
             VertexFormat format=new VertexFormat();
-            format.addVertexAttribute(VertexFormat.VertexAttribute.DataType.FLOAT,2,false,
-                                      VertexFormat.VertexAttribute.Semantic.POSITION);
+            MeshFormat.position(format);
             coordinates=ByteBuffer.allocateDirect(capacity*format.getVertexSize()).order(ByteOrder.nativeOrder());
             strip=new Primitives(Primitives.Type.TRIANGLE_STRIP,0,capacity-1);
             buffer=manager.createVertexBuffer(capacity,format,Buffer.Usage.DYNAMIC);

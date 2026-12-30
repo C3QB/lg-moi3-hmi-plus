@@ -53,19 +53,36 @@ final class DrivingProfileBackend implements DrivingProfileMemory.Vehicle {
     private DrivingProfileBackend(DSIProxy proxy){
         this((DSICarDrivingCharacteristics)proxy.getService(null,DSICarDrivingCharacteristics.class),
              (DSIPowerManagement)proxy.getService(null,DSIPowerManagement.class),
-             (DSIGeneralVehicleStates)proxy.getService(null,DSIGeneralVehicleStates.class),true);
+             (DSIGeneralVehicleStates)proxy.getService(null,DSIGeneralVehicleStates.class),!HmiGeneration.H40,HmiGeneration.H40?proxy:null);
     }
     DrivingProfileBackend(DSICarDrivingCharacteristics driving,DSIPowerManagement power,DSIGeneralVehicleStates general){
         this(driving,power,general,false);
     }
     DrivingProfileBackend(DSICarDrivingCharacteristics driving,DSIPowerManagement power,DSIGeneralVehicleStates general,boolean useFactoryFeedback){
+        this(driving,power,general,useFactoryFeedback,null);
+    }
+    private DrivingProfileBackend(DSICarDrivingCharacteristics driving,DSIPowerManagement power,DSIGeneralVehicleStates general,boolean useFactoryFeedback,DSIProxy late){
         this.driving=driving;this.power=power;this.general=general;
         this.useFactoryFeedback=useFactoryFeedback;
+        if(late!=null){
+            // HMI+ has no hook in the H40 factory classes for this, and the proxy drops a registration for a service that has not started yet.
+            follow(late,DSICarDrivingCharacteristics.class,()->driving.setNotification(new int[]{DSICarDrivingCharacteristics.ATTR_CHARISMAVIEWOPTIONS,DSICarDrivingCharacteristics.ATTR_CHARISMAACTIVEPROFILE},drivingListener),()->{profileValid=false;optionsValid=false;});
+            follow(late,DSIPowerManagement.class,()->power.setNotification(DSIPowerManagement.ATTR_CLAMPSIGNAL,powerListener),()->ignitionValid=false);
+            follow(late,DSIGeneralVehicleStates.class,()->general.setNotification(DSIGeneralVehicleStates.ATTR_VEHICLESTANDSTILL,generalListener),()->standstillValid=false);
+            return;
+        }
         try{
             if(!useFactoryFeedback)driving.setNotification(new int[]{DSICarDrivingCharacteristics.ATTR_CHARISMAVIEWOPTIONS,DSICarDrivingCharacteristics.ATTR_CHARISMAACTIVEPROFILE},drivingListener);
             power.setNotification(DSIPowerManagement.ATTR_CLAMPSIGNAL,powerListener);
             general.setNotification(DSIGeneralVehicleStates.ATTR_VEHICLESTANDSTILL,generalListener);
         }catch(RuntimeException failure){close();throw failure;}
+    }
+    /** Registers now if the service runs, and again each time it starts. */
+    private void follow(DSIProxy proxy,Class<?> service,Runnable register,Runnable lost){
+        proxy.addServiceStateListener(service,new DSIServiceStateListener(){
+            public void registered(String name,int instance){register.run();}
+            public void unregistered(String name,int instance){synchronized(DrivingProfileBackend.this){lost.run();}}
+        });
     }
     private void close(){
         if(!useFactoryFeedback)try{driving.clearNotification(drivingListener);}catch(RuntimeException ignored){}
