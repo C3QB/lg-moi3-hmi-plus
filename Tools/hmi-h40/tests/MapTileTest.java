@@ -53,7 +53,7 @@ public final class MapTileTest {
         Field app = screens.getDeclaredField("application");
         app.setAccessible(true);
         app.set(null, "Nav2");
-        services.invoke(null, new File(args[0], "jar/MIBHMI-STD-H40.272.324-bin.jar"));
+        services.invoke(null, new File(System.getProperty("main.jar")));
         DisplayManager stock = ServiceManager.displayManager;
         ServiceManager.displayManager = (DisplayManager) Proxy.newProxyInstance(MapTileTest.class.getClassLoader(), new Class<?>[]{DisplayManager.class}, (p, m, a) -> {
             if (m.getName().equals("getDisplayableSize")) return (Integer) a[1] == 19 ? new Dimension(1280, 640) : size;

@@ -1,6 +1,6 @@
-"""Install the MU0889 package with the real engine on a copy of the stock files, boot it, change it and remove it.
+"""Install the MU0889 or MU0870 package with the real engine on a copy of the stock files, boot it, change it and remove it.
 
-MOI3_DUMP_0889 is the stock MU0889 dump and HMIPLUS_0889 the ZIP from build_mu0889.py. Needs a JDK for the module
+MOI3_DUMP_0889 is the stock dump of that firmware and HMIPLUS_0889 the ZIP from build_mu0889.py. Needs a JDK for the module
 validation that the engine runs on the unit. SMACK, systemd and mounts are stand-ins.
 """
 import hashlib
@@ -21,6 +21,7 @@ import engine  # noqa: E402
 
 DUMP = Path(os.environ.get('MOI3_DUMP_0889', '/dump0889'))
 PACKAGE = Path(os.environ.get('HMIPLUS_0889', '/HMIPlus-0889.zip'))
+FIRMWARE = next((path.name[len('MIBHMI-STD-'):-len('-bin.jar')] for path in (DUMP / 'vw/hmi/jar').glob('MIBHMI-STD-*-bin.jar')), '')
 APP = 'lge/app_rw/smartlink/androidauto/androidauto'
 LIBRARY = 'lge/app_rw/lib64/libreceiver-lib.so'
 STOCK_FILES = ('vw/hmi/runHMI.sh', 'vw/hmi/Resources/skin2/viewhandler.jar', 'lib/systemd/system/vw-hmi.service', APP, LIBRARY)
@@ -31,7 +32,7 @@ def sha(path):
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
 
-@unittest.skipUnless(DUMP.is_dir() and PACKAGE.is_file(), 'needs the MU0889 dump and package')
+@unittest.skipUnless(DUMP.is_dir() and PACKAGE.is_file(), 'needs a stock dump and its package')
 class InstallTest(unittest.TestCase):
     def setUp(self):
         self.root = Path(tempfile.mkdtemp())
@@ -115,7 +116,7 @@ class InstallTest(unittest.TestCase):
         stock = {name: sha(self.root / name) for name in STOCK_FILES}
         result = self.install()
         self.assertEqual(result['message_id'], 'installed')
-        self.assertIn('H40.272.324 (supported)', result['message'])
+        self.assertIn(FIRMWARE + ' (supported)', result['message'])
         self.assertTrue(result['audio'].startswith('skipped:'), result['audio'])
         self.assertEqual(result['cluster'], 'enabled')
         release = self.release()
@@ -133,7 +134,7 @@ class InstallTest(unittest.TestCase):
         self.assertIn("if version in ('0889', '1989') else 0", selector)
         subprocess.run(['sha256sum', '--quiet', '-c', 'SHA256SUMS'], cwd=release / 'cluster', check=True)
         launcher = (release / 'hmi/runHMI.modules.sh').read_text()
-        self.assertIn('MIBHMI-STD-H40.272.324-bin.jar', launcher)
+        self.assertIn('MIBHMI-STD-' + FIRMWARE + '-bin.jar', launcher)
         self.assertNotIn('H42.325.153', launcher)
         for script in list(release.rglob('*.sh')) + [self.root / 'vw/hmiroot.sh']:
             subprocess.run(['sh', '-n', str(script)], check=True)
@@ -174,7 +175,7 @@ class InstallTest(unittest.TestCase):
 
     def test_damaged_module_is_refused(self):
         package = json.loads((self.usb / 'HMI+/package.json').read_text())
-        name = package['hmi_variants']['H40.272.324']['modules'] + 'modules/aa-area.jar'
+        name = package['hmi_variants'][FIRMWARE]['modules'] + 'modules/aa-area.jar'
         with open(self.usb / 'HMI+' / name, 'ab') as stream:
             stream.write(b'x')
         with self.assertRaises(engine.Stop):

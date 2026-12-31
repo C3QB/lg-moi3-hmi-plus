@@ -2,7 +2,7 @@
 """Check a built H40 module set: the module loader accepts it, the settings pages work in the factory screens, and the
 home screen gets the right pictures and values.
 
-Needs a stock MU0889 dump that also has vw/hmi/res/appdata.mcf and vw/hmi/Resources/skin*/view/skindata.mcf.
+Needs a stock MU0870 or MU0889 dump that also has vw/hmi/res/appdata.mcf and vw/hmi/Resources/skin*/view/skindata.mcf.
 """
 import argparse
 import os
@@ -13,8 +13,7 @@ from tempfile import TemporaryDirectory
 
 HERE = Path(__file__).resolve().parent
 TOOLS = HERE.parents[1]
-sys.path[:0] = [str(HERE.parent), str(TOOLS / 'hmi-oncar')]
-from build_modules import FIRMWARE  # noqa: E402
+sys.path.insert(0, str(TOOLS / 'hmi-oncar'))
 from module_tools import validate_release  # noqa: E402
 
 RUNS = (('1', 'en_GB'), ('2', 'en_GB'), ('3', 'en_GB'), ('1', 'nl_NL'), ('1', 'de_DE'))
@@ -29,10 +28,10 @@ def main():
     options = parser.parse_args()
     release = validate_release(options.modules)
     hmi = options.dump.resolve() / 'vw/hmi'
-    main_jar = hmi / f'jar/MIBHMI-STD-{FIRMWARE}-bin.jar'
+    main_jar = hmi / f'jar/MIBHMI-STD-{release["firmware"]}-bin.jar'
     factory = [main_jar, *sorted((hmi / 'lib').glob('*.jar'))]
     env = {name: value for name, value in os.environ.items() if name not in ('JAVA_TOOL_OPTIONS', '_JAVA_OPTIONS')}
-    java = ['java', '-Xverify:all', '-Xshare:off']
+    java = ['java', '-Xverify:all', '-Xshare:off', '-Dmain.jar=' + str(main_jar)]
 
     def path(*jars):
         return '-Xbootclasspath/a:' + os.pathsep.join(str(jar) for group in jars for jar in group)

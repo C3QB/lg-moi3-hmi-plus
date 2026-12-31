@@ -391,7 +391,7 @@ public final class SettingsPageTest {
         File ready = new File(folder, "ready"), fps = new File(folder, "settings/cluster-quality.profile"), selection = new File(folder, "settings/map-selection.ini"), carplay = new File(folder, "settings/carplay.ini");
         System.setProperty("moi3.carplay.ready.file", ready.getPath());
         System.setProperty("moi3.oncar", "true");
-        services(new File(args[0], "jar/MIBHMI-STD-H40.272.324-bin.jar"));
+        services(new File(System.getProperty("main.jar")));
         de.vw.mib.widgets.internal.ServiceManager.bundleContext = mock(org.osgi.framework.BundleContext.class, (m, a) -> {
             if (m.getName().equals("getServiceReference")) return mock(org.osgi.framework.ServiceReference.class, (n, b) -> n.getName().equals("toString") ? a[0] : PASS);
             if (!m.getName().equals("getService")) return PASS;

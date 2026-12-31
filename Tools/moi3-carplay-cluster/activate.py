@@ -72,6 +72,14 @@ STOCK_1899 = (
 )
 
 
+STOCK_0870 = (
+    'aca72269589a14c38ceef28bd8d1a316964b7baf3490365ea2b85ea2528c7325',
+    'ff28e5f2d8f9092e5a753a6951ae85271e41b0b0238e190ab95bf41840068bf6',
+    '77ae0fa1ca4d800d23182df34a9c25dbc39d6878e7f83efd73961a18754e9c5b',
+    '4f371ddee3552ec805179dbeb30a0ca3defb09517fcdc3fe5ff643ff1ecd350d',
+)
+
+
 STOCK_0889 = (
     'aca72269589a14c38ceef28bd8d1a316964b7baf3490365ea2b85ea2528c7325',
     '75cc0172da694fcfd54efa3915e55ed96c9b72817055c471c78d84d942fd5bec',
@@ -90,6 +98,8 @@ def firmware(root):
         hashes.append(h.hexdigest())
     if tuple(hashes) == STOCK_1899:
         return '1899'
+    if tuple(hashes) == STOCK_0870:
+        return '0870'
     if tuple(hashes) == STOCK_0889:
         return '0889'
     for column, version in enumerate(('1940', '1969', '1988', '1989'), 1):

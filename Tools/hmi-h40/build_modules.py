@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the HMI+ module set for the H40 HMI (MU0889) from source and the user's own firmware dump.
+"""Build the HMI+ module set for the H40 HMI (MU0870 and MU0889) from source and the user's own firmware dump.
 
 The H40 home screen is another app than on H42. This set has the settings page, vehicle preferences, the Android Auto
 area and a home screen page, and leaves out the H42 tile modules. Output has the layout of HMI+/system/hmi: loader.jar, modules, configuration.
@@ -21,8 +21,10 @@ sys.path[:0] = [str(TOOLS / 'hmi-oncar'), str(TOOLS / 'hmi-local/overlay/perform
 from module_tools import add, manifest, sha  # noqa: E402
 from theme_files import LABELS as THEMES  # noqa: E402
 
-FIRMWARE = 'H40.272.324'
-MAIN_SHA = 'f814050f1f53fe37e0fe375027d1d2e42ebc2a19cdd4f765b8aaaecead026ee9'
+MAIN_JARS = {
+    'H40.272.284': '03e632d842e290378b6d779f20c79b1725bdaf61e85cda2705001aab18d8333e',  # MU0870
+    'H40.272.324': 'f814050f1f53fe37e0fe375027d1d2e42ebc2a19cdd4f765b8aaaecead026ee9',  # MU0889
+}
 PERFORMANCE = TOOLS / 'hmi-local/overlay/performance'
 LANGUAGES = 'moi3/tile-runtime/i18n/'
 # The widget library publishes the same OSGi bundle context that H42 has in the DSI supplier library.
@@ -67,10 +69,10 @@ def reachable(classes, entries):
     return found
 
 
-def package(path, identity, entry, requires, classes, resources=()):
+def package(path, main_sha, identity, entry, requires, classes, resources=()):
     overrides = sorted(name + '.class' for name in classes if name.startswith(SUPPLIER))
     values = {'Manifest-Version': '1.0', 'Moi3-Module-Id': identity, 'Moi3-Module-Api': '1',
-              'Moi3-Module-Class': entry, 'Moi3-Target-Main-SHA256': MAIN_SHA}
+              'Moi3-Module-Class': entry, 'Moi3-Target-Main-SHA256': main_sha}
     if overrides:
         values['Moi3-Module-Overrides'] = ','.join(overrides)
     if requires:
@@ -85,10 +87,12 @@ def package(path, identity, entry, requires, classes, resources=()):
 
 
 def build(dump, out):
-    main, osgi = dump / f'vw/hmi/jar/MIBHMI-STD-{FIRMWARE}-bin.jar', dump / 'vw/hmi/lib/osgi.jar'
+    found = {name: dump / f'vw/hmi/jar/MIBHMI-STD-{name}-bin.jar' for name in MAIN_JARS}
+    firmware = next((name for name, path in found.items() if path.is_file()), None)
+    if firmware is None or sha(found[firmware]) != MAIN_JARS[firmware]:
+        raise ValueError(f'Expected the stock main JAR of one of {", ".join(MAIN_JARS)} in {dump / "vw/hmi/jar"}')
+    main, main_sha, osgi = found[firmware], MAIN_JARS[firmware], dump / 'vw/hmi/lib/osgi.jar'
     libraries = sorted((dump / 'vw/hmi/lib').glob('*.jar')) + [dump / 'vw/hmi/jar/GEM.jar']
-    if sha(main) != MAIN_SHA:
-        raise ValueError(f'Expected the stock {FIRMWARE} main JAR: {main}')
     if not osgi.is_file():
         raise ValueError(f'Missing library: {osgi}')
     if out.exists():
@@ -137,7 +141,7 @@ def build(dump, out):
         modules = []
         for identity, entry, requires in MODULES:
             path = staged / 'modules' / (identity + '.jar')
-            changed = package(path, identity, entry, requires, parts[identity], data.get(identity, ()))
+            changed = package(path, main_sha, identity, entry, requires, parts[identity], data.get(identity, ()))
             modules.append(dict(id=identity, entry=entry, jar='modules/' + path.name, sha256=sha(path),
                                 overrides=changed, requires=list(requires)))
         lines = ['format=1', 'modules=' + ','.join(module['id'] for module in modules)]
@@ -145,9 +149,9 @@ def build(dump, out):
             lines += [module['id'] + '.jar=' + module['jar'], module['id'] + '.sha256=' + module['sha256']]
         (staged / 'modules.properties').write_bytes(('\n'.join(lines) + '\n').encode('ascii'))
         (staged / 'manifest.json').write_bytes((json.dumps(dict(
-            bootstrap='moi3.oncar.OnCarMain', config_sha256=sha(staged / 'modules.properties'), firmware=FIRMWARE,
+            bootstrap='moi3.oncar.OnCarMain', config_sha256=sha(staged / 'modules.properties'), firmware=firmware,
             java_class_version=52, live_vehicle_data=False, loader_sha256=sha(staged / 'loader.jar'),
-            main_jar_sha256=MAIN_SHA, modules=modules), indent=2, sort_keys=True) + '\n').encode())
+            main_jar_sha256=main_sha, modules=modules), indent=2, sort_keys=True) + '\n').encode())
         out.parent.mkdir(parents=True, exist_ok=True)
         shutil.copytree(staged, out)
     return out
@@ -155,7 +159,7 @@ def build(dump, out):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--dump', required=True, type=Path, help='Stock MU0889 dump root')
+    parser.add_argument('--dump', required=True, type=Path, help='Stock MU0870 or MU0889 dump root')
     parser.add_argument('--out', required=True, type=Path)
     options = parser.parse_args()
     print(build(options.dump, options.out))

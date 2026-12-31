@@ -14,7 +14,7 @@ from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from module_tools import validate_release  # noqa: E402
 from mu1969_hmi import build_tile_runtime
-from mu0889_native import CARPLAY_FIRMWARE_0889
+from mu0889_native import CARPLAY_FIRMWARE_H40
 from mu1899_native import CARPLAY_FIRMWARE_1899
 from prepare_smartlink_update import (
     CLUSTER, HERE, SMARTLINK, build_payloads, json_bytes, pinned, sha, upstream_patches,
@@ -72,7 +72,7 @@ def carplay_activation(base_source, update, patches):
         before, after = definitions_base[name], definitions_live[name]
         snippet = ''.join(live_lines[after.lineno - 1:after.end_lineno])
         if name == 'firmware':
-            snippet = snippet.replace(CARPLAY_FIRMWARE_1899, '').replace(CARPLAY_FIRMWARE_0889, '')
+            snippet = snippet.replace(CARPLAY_FIRMWARE_1899, '').replace(CARPLAY_FIRMWARE_H40, '')
         result[before.lineno - 1:before.end_lineno] = snippet.splitlines(keepends=True)
     return ''.join(result).encode('utf-8')
 
