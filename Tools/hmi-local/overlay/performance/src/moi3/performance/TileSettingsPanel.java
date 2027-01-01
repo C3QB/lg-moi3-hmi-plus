@@ -34,7 +34,8 @@ final class TileSettingsPanel {
     static boolean isNavigationSource(String pkg,String name){return PACKAGE.equals(pkg)&&name!=null&&(name.split("@",2)[0].equals("Ssm")||name.split("@",2)[0].equals("SYSTEM_SETUP_MAIN"));}
 
     static int[] activeKinds(){
-        if(HmiGeneration.H40)return HomePageSettings.kinds();
+        if(HmiGeneration.H40)return HomePageSettings.kinds(new int[]{APPEARANCE,ShiftRpmSettings.HEADING},
+            new int[]{NEEDLE,HomePageSettings.BACKDROP,VALUES,MINMAX,ShiftRpmSettings.YELLOW,ShiftRpmSettings.RED});
         int[] themes={APPEARANCE,TILE_THEME,STATE_COLOURS,BACKGROUND,DIAL_FACE,VALUES,NEEDLE,TICKS,MINMAX,HIDE_TITLES};
         int[] controls=ShiftRpmSettings.appendRows(themes), instruments={POWER_UNIT,SHIFT_SPEED,PICTURE,PHOTO_TIMER,SCOPE,SCOPE_FIRST,SCOPE_SECOND,SCOPE_WINDOW,LAUNCH,LAUNCH_SPEED};
         int[] all=Arrays.copyOf(controls,controls.length+instruments.length);
@@ -47,7 +48,7 @@ final class TileSettingsPanel {
     private static boolean toggle(int kind){return kind==HomePageSettings.KIND||HomePageSettings.choice(kind)||kind==VALUES||kind==MINMAX||kind==HIDE_TITLES||ClusterMapSettings.isBoolean(kind)||CarplaySettings.isBoolean(kind)||TilePageVisibility.owns(kind)||VehicleSettings.owns(kind)&&!VehicleSettings.information(kind)&&!LifecycleSoundSettings.owns(kind);}
     private static boolean navigationPage(int kind){return kind==ClusterMapSettings.AA_SETTINGS||kind==CarplaySettings.PAGE||kind==CarplaySettings.SAFE_AREA;}
     private static boolean settingsEnabled(int kind){
-        if(HomePageSettings.place(kind))return HomePageSettings.checked();
+        if(HomePageSettings.opens(kind))return HomePageSettings.checked();
         if(ToolboxSettings.owns(kind))return ToolboxSettings.enabled(kind);
         if(CarplaySettings.owns(kind))return CarplaySettings.enabled(kind);
         return ClusterMapSettings.enabled(kind);
@@ -61,7 +62,7 @@ final class TileSettingsPanel {
         if(page==ClusterSettingsNavigation.AA_PAGE)return label(ClusterMapSettings.AA_SETTINGS);
         if(page==ClusterSettingsNavigation.CARPLAY_PAGE)return label(CarplaySettings.PAGE);
         if(page==ClusterSettingsNavigation.CARPLAY_SAFE_AREA_PAGE)return label(CarplaySettings.SAFE_AREA);
-        if(page==HomePageSettings.PAGE)return HomePageSettings.title();
+        if(HomePageSettings.choices(page))return HomePageSettings.title(page);
         return tileSubpage(page)?label(TILE_SUBJECTS[page-FIRST_TILE_SUBPAGE]):HmiPlusSettings.title(page);
     }
     private static boolean readOnly(int kind){return VehicleSettings.information(kind)||HmiPlusSettings.creditInformation(kind)||ToolboxSettings.information(kind);}
@@ -75,10 +76,11 @@ final class TileSettingsPanel {
         if(kind==PHOTO_TIMER)return TileThemeSettings.PICTURE_SECONDS.length;
         if(kind==POWER_UNIT)return TileThemeSettings.POWER_UNITS.length;
         if(kind==RESET_TILES||kind==SHIFT_SPEED||kind==LAUNCH_SPEED)return 2;
+        if(kind==NEEDLE&&HmiGeneration.H40)return TileThemeSettings.NEEDLE_COLORS.length; // Not yet the ones that follow the car.
         return ToolboxSettings.owns(kind)?1:ClusterMapSettings.owns(kind)?ClusterMapSettings.count(kind):choices(kind).length;
     }
     private static String choiceLabel(int kind,int index){
-        if(HomePageSettings.place(kind))return HomePageSettings.value(kind);
+        if(HomePageSettings.opens(kind))return HomePageSettings.value(kind);
         if(AssetTransferSettings.isSelector(kind))return AssetTransferSettings.skinLabel(index);
         if(AssetTransferSettings.owns(kind))return AssetTransferSettings.value(kind);
         if(LifecycleSoundSettings.owns(kind))return LifecycleSoundSettings.option(index);
@@ -257,7 +259,7 @@ final class TileSettingsPanel {
         @Override public void deInit(){disposeDrawable(rectangle);rectangle=null;super.deInit();}
     }
     static int selected(int kind){
-        if(HomePageSettings.place(kind))return 0;
+        if(HomePageSettings.opens(kind))return 0;
         if(AssetTransferSettings.isSelector(kind))return AssetTransferSettings.skinIndex();
         if(AssetTransferSettings.owns(kind)||LifecycleSoundSettings.owns(kind))return 0;
         if(ToolboxSettings.owns(kind))return 0;
@@ -321,7 +323,7 @@ final class TileSettingsPanel {
             case BACKGROUND:return TileText.text("tiles.background");
             case DIAL_FACE:return TileText.text("tiles.dialFace");
             case VALUES:return TileText.text("tiles.showGaugeValues");
-            case NEEDLE:return TileText.text("tiles.pointerColour");
+            case NEEDLE:return TileText.text(HmiGeneration.H40?"tiles.barColour":"tiles.pointerColour");
             case TICKS:return TileText.text("tiles.tickDensity");
             case MINMAX:return TileText.text("tiles.showMinMax");
             case HIDE_TITLES:return TileText.text("tiles.hideTitles");
@@ -419,17 +421,18 @@ final class TileSettingsPanel {
             if(signalTest!=null&&signalTest.visible())closeSignalTest();
             else if(page==ClusterSettingsNavigation.CARPLAY_SAFE_AREA_PAGE)showPage(ClusterSettingsNavigation.CARPLAY_PAGE);
             else if(page==ClusterSettingsNavigation.AA_PAGE||page==ClusterSettingsNavigation.CARPLAY_PAGE)showPage(ClusterSettingsNavigation.CLUSTER);
+            else if(HomePageSettings.choices(page))leaveChoices();
             else if(tileSubpage(page))showPage(ClusterSettingsNavigation.TILES);
-            else if(page==HomePageSettings.PAGE)showTiles();
             else if(HmiPlusSettings.customizationChild(page))showPage(ClusterSettingsNavigation.CUSTOMIZATION);
             else if(page!=ClusterSettingsNavigation.EXPERT)showPage(ClusterSettingsNavigation.HOME);
             else if(expertMenu.back())syncExpert();
             else closeExpert();
         }};
-        /** Back to the row that opened the page of a tile. */
-        void showTiles(){
-            showPage(ClusterSettingsNavigation.TILES);
-            list.setValue(HomePageSettings.position());
+        /** Back to the row that opened the page with choices. */
+        void leaveChoices(){
+            int position=HomePageSettings.position(page);
+            showPage(HomePageSettings.parent(page));
+            list.setValue(position);
         }
         boolean openExpert(String group) {
             if(expertMenu==null)return false;
@@ -479,7 +482,7 @@ final class TileSettingsPanel {
                kind==SCOPE&&!PerformanceExtension.enabled("SignalScope")||
                kind==LAUNCH&&!PerformanceExtension.enabled("LaunchTimer")||
                kind==POWER_UNIT&&!PerformanceExtension.enabled("Performance"))return false;
-            if(HomePageSettings.owns(kind))return page==HomePageSettings.page(kind);
+            if(HomePageSettings.owns(kind))return HomePageSettings.visible(kind,page);
             if(MapSourceSettings.owns(kind)||kind==ClusterMapSettings.AA_SETTINGS)return page==ClusterSettingsNavigation.CLUSTER;
             if(CarplaySettings.owns(kind)){
                 if(kind==CarplaySettings.PAGE)return page==ClusterSettingsNavigation.CLUSTER&&CarplaySettings.available();
@@ -584,7 +587,7 @@ final class TileSettingsPanel {
             WidgetModel donor;
             if(option)donor=optionDonor(popup);
             else if(toggle(kind))donor=toggle;
-            else if(HomePageSettings.place(kind)||kind==ClusterMapSettings.RESTART||kind==CarplaySettings.RECONNECT||ToolboxSettings.owns(kind)||AssetTransferSettings.owns(kind)&&!AssetTransferSettings.isSelector(kind)||HmiPlusSettings.owns(kind)||subjectPage(kind)>=0)donor=choice;
+            else if(HomePageSettings.opens(kind)||kind==ClusterMapSettings.RESTART||kind==CarplaySettings.RECONNECT||ToolboxSettings.owns(kind)||AssetTransferSettings.owns(kind)&&!AssetTransferSettings.isSelector(kind)||HmiPlusSettings.owns(kind)||subjectPage(kind)>=0)donor=choice;
             else if(ClusterPixelControl.owns(kind)){external.put(popup,popup);donor=choice;}
             else {
                 DropDownModel drop=dropdowns.get(kind);
@@ -599,7 +602,7 @@ final class TileSettingsPanel {
                 }
                 external.put(popup,drop);donor=choice;
             }
-            if(HomePageSettings.place(kind)||kind==ClusterMapSettings.RESTART||kind==CarplaySettings.RECONNECT||ToolboxSettings.owns(kind)||AssetTransferSettings.owns(kind)&&!AssetTransferSettings.isSelector(kind)||HmiPlusSettings.owns(kind)||subjectPage(kind)>=0)NativeSettingsWidgets.copyAction(donor,row,"HMIPlus_Settings_"+kind);
+            if(HomePageSettings.opens(kind)||kind==ClusterMapSettings.RESTART||kind==CarplaySettings.RECONNECT||ToolboxSettings.owns(kind)||AssetTransferSettings.owns(kind)&&!AssetTransferSettings.isSelector(kind)||HmiPlusSettings.owns(kind)||subjectPage(kind)>=0)NativeSettingsWidgets.copyAction(donor,row,"HMIPlus_Settings_"+kind);
             else NativeSettingsWidgets.copy(donor,row,external,"HMIPlus_Settings_"+kind+(option?"_Option":""),kind==ClusterMapSettings.STATUS);
             row.set_targetId(-1000-kind);
             row.control=new LocalListItemControl(option?row.optionCount():1);row.setListItemControl(row.control);
@@ -618,7 +621,7 @@ final class TileSettingsPanel {
                 row.text.set_lineBreakMode(TextAreaModel.LINEBREAKMODE_CHARACTER_ON_TRUNCATION);
                 row.text.set_shorten(false);
             }
-            if(!option&&(HomePageSettings.place(kind)||kind==CarplaySettings.PRESET||kind==CarplaySettings.RECONNECT||kind==ClusterMapSettings.STATUS
+            if(!option&&(HomePageSettings.opens(kind)||kind==CarplaySettings.PRESET||kind==CarplaySettings.RECONNECT||kind==ClusterMapSettings.STATUS
                     ||ToolboxSettings.owns(kind)||AssetTransferSettings.owns(kind)&&!AssetTransferSettings.isSelector(kind))){
                 WidgetModel arrow=NativeSettingsWidgets.find(row,"ArrowGlowContainer");
                 if(arrow!=null&&kind!=CarplaySettings.PRESET)arrow.set_visible(false);
@@ -832,7 +835,7 @@ final class TileSettingsPanel {
                 return;
             }
             if(HomePageSettings.owns(kind)){if(state.live&&state.active&&state.visibleOnPage(kind)){
-                int page=state.page,next=HomePageSettings.tap(kind,state.list.getValue());
+                int page=state.page,next=HomePageSettings.tap(kind,page,state.list.getValue());
                 state.syncValues();
                 if(next!=page)state.showPage(next);}return;}
             int subject=subjectPage(kind);

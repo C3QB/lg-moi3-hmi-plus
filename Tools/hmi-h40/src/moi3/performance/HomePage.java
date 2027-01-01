@@ -10,6 +10,7 @@ import de.vw.mib.view.internal.LifeCycleViewHandler;
 import de.vw.mib.viewmanager.internal.ViewHandler;
 import de.vw.mib.widgets.AbstractList;
 import de.vw.mib.widgets.ListItem;
+import de.vw.mib.widgets.StaticImage;
 import de.vw.mib.widgets.TextArea;
 import de.vw.mib.widgets.WidgetList;
 import de.vw.mib.widgets.controller.DefaultListItemController;
@@ -72,17 +73,27 @@ final class HomePage {
     private static final class Tile extends ListItem {
         final Page page;final int place;
         ThemePanel panel;
+        HomeTileBackground background;
+        private final ShiftCue cue=new ShiftCue();
         Tile(Page page,int place){this.page=page;this.place=place;}
         @Override public void init(ViewModel view){page.hook();super.init(view);}
         void draw(){
             int[] chosen=HomePageSettings.shown();
+            boolean last=place/TILES>=(chosen.length-1)/TILES;
             if(place>=chosen.length){ // The end of the last page: only the background.
                 if(panel.active())panel.hideAll();
+                background.show(HomeTileBackground.chosen(-1),last);
                 return;
             }
             if(!panel.active())panel.show();
-            HomeValues.fill(chosen[place],panel.data,panel.state);
-            panel.palette.set(ShiftLightTheme.accentColor(),false);
+            int own=chosen[place],tile=HomePageSettings.tileAt(own);
+            panel.data.showScale=TileThemeSettings.showValues();
+            panel.data.showMax=TileThemeSettings.showMinMax();
+            HomeValues.fill(tile,panel.data,panel.state,cue);
+            int stage=tile==HomePageSettings.SHIFT?panel.data.stage:0;
+            background.show(stage==0?HomeTileBackground.chosen(own):stage==1?HomeTileBackground.YELLOW:
+                cue.redBright(System.nanoTime())?HomeTileBackground.RED:HomeTileBackground.DARK_RED,last);
+            panel.palette.set(HomePageSettings.barColorAt(own),false);
             panel.refresh(true,CONTENT,HEIGHT,TITLE_END,0f,0f,0f,false);
         }
     }
@@ -125,7 +136,10 @@ final class HomePage {
             List<WidgetModel> widgets=new ArrayList<WidgetModel>();
             tile.panel=ThemePanel.create(VehicleReadings.RSI_POWER,CONTENT,Math.round(ThemeFit.ORIGIN[TILES+column]),label(),TILES+column,widgets);
             for(WidgetModel widget:widgets)widget.set_x(widget.get_x()+shift[column]);
-            if(back[column]!=null)widgets.add(0,ClusterPixelControl.image("HMIPlusHome_Back",back[column],Color.WHITE,art[column],0,artWidth[column],HEIGHT));
+            StaticImage picture=back[column]==null?null:ClusterPixelControl.image("HMIPlusHome_Back",back[column],Color.WHITE,art[column],0,artWidth[column],HEIGHT);
+            tile.background=new HomeTileBackground(picture,TILES+column,shift[column],HEIGHT);
+            widgets.add(0,tile.background.widget);
+            if(picture!=null)widgets.add(0,picture);
             tile.setChildren(widgets.toArray(new WidgetModel[0]));
             tile.draw();
             tiles.add(tile);

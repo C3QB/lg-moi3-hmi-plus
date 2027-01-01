@@ -52,7 +52,8 @@ final class HomeValues {
             levels.open();
             int unit=ASLCarFactory.getSportApi().getSportService().getBoostPressureUnit();
             SportValues[] next=values.clone();
-            for(int tile:HomePageSettings.shown()){
+            for(int place:HomePageSettings.shown()){
+                int tile=HomePageSettings.tileAt(place);
                 SportValues read=SportValues.read(tile,car,levels,unit,values[tile]);
                 if(read!=null)next[tile]=read;
             }
@@ -69,7 +70,7 @@ final class HomeValues {
     }
 
     /** What a tile shows now, on the HMI thread. */
-    static void fill(int tile,ThemeData data,ThemeReadings.State state){
+    static void fill(int tile,ThemeData data,ThemeReadings.State state,ShiftCue cue){
         HomeValues own=current;
         switch(tile){
             case HomePageSettings.MONITOR:
@@ -79,6 +80,7 @@ final class HomeValues {
             case HomePageSettings.G_METER:acceleration(data,state,own==null?Double.NaN:own.car.lateral(),own==null?Double.NaN:own.car.longitudinal());break;
             case HomePageSettings.VOLTAGE:voltage(data.cell(0),data,own==null?Double.NaN:own.car.voltage());break;
             case HomePageSettings.TYRES:tyres(data,own==null?null:own.levels);break;
+            case HomePageSettings.SHIFT:shift(data,own==null?null:own.car,cue);break;
             default:values[tile].fill(data);
         }
     }
@@ -99,6 +101,22 @@ final class HomeValues {
         if(lateral>=state.peakRight||now-state.peakRightAt>2000){state.peakRight=Math.max(0,lateral);state.peakRightAt=now;}
         data.peakLeft=state.peakLeft;
         data.peakRight=state.peakRight;
+    }
+    /** The bar ends at 8000 rpm; the colours start at the engine speeds of the settings page. */
+    private static void shift(ThemeData data,CarReadings car,ShiftCue cue){
+        data.begin(ThemeData.SHIFT,1);
+        double rpm=car==null?Double.NaN:car.engineSpeed(),speed=car==null?Double.NaN:car.speed();
+        ThemeData.Cell cell=data.cell(0);
+        cell.value=rpm;
+        cell.text=ThemeData.fixed(rpm,0,".");
+        cell.unit="rpm";
+        cell.max=VehicleReadings.RPM_MAX;
+        data.speedText=ThemeData.fixed(speed,0,".");
+        data.speedUnit=car!=null&&car.milesPerHour()?"mph":"km/h";
+        int red=ShiftRpmSettings.calibration().redRpm;
+        data.redline=red>0&&red<VehicleReadings.RPM_MAX?(double)red/VehicleReadings.RPM_MAX:2; // Past the end: no red part
+        data.stage=cue.update(rpm,System.nanoTime()).ordinal();
+        if(data.stage==2)data.cue=TileText.text("theme.shift");
     }
     private static void voltage(ThemeData.Cell cell,ThemeData data,double volts){
         data.begin(ThemeData.SCALAR,1);

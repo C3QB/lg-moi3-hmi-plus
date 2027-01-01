@@ -105,7 +105,7 @@ final class SportValues {
             cell.min=0;
             cell.max=row.max;
             if(row.level&&row.unit.equals("%")&&!row.label.equals("tile.page.accelerator")&&row.value<=15)cell.color=row.value<=8?ThemePalette.HOT:ThemePalette.WARN;
-            if(row.top>0){cell.peak=row.top;cell.note="max "+ThemeData.fixed(row.top,row.decimals,".");}
+            if(row.top>0&&data.showMax){cell.peak=row.top;cell.note="max "+ThemeData.fixed(row.top,row.decimals,".");}
         }
     }
 }
