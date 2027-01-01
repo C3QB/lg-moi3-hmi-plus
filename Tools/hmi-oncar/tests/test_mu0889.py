@@ -1,4 +1,4 @@
-"""Install the MU0889 or MU0870 package with the real engine on a copy of the stock files, boot it, change it and remove it.
+"""Install the MU0889, MU0870 or combined package with the real engine on a copy of the stock files, boot it, change it and remove it.
 
 MOI3_DUMP_0889 is the stock dump of that firmware and HMIPLUS_0889 the ZIP from build_mu0889.py. Needs a JDK for the module
 validation that the engine runs on the unit. SMACK, systemd and mounts are stand-ins.
@@ -18,6 +18,8 @@ import zipfile
 USB_INSTALL = Path(__file__).resolve().parents[1] / 'usb_install'
 sys.path.insert(0, str(USB_INSTALL))
 import engine  # noqa: E402
+from mu0889_native import WARM_START  # noqa: E402
+from patch_navigation_startup import patch as patch_startup  # noqa: E402
 
 DUMP = Path(os.environ.get('MOI3_DUMP_0889', '/dump0889'))
 PACKAGE = Path(os.environ.get('HMIPLUS_0889', '/HMIPlus-0889.zip'))
@@ -124,7 +126,7 @@ class InstallTest(unittest.TestCase):
                          ['aa-area.jar', 'hmi-i18n.jar', 'hmi-settings.jar'])
         self.assertIn('ACCEPTED aa-area', self.report)
         self.assertIn('[ONCAR SELFTEST]', self.report)
-        self.assertEqual(sha(release / 'cluster/androidauto-nav-startup'), stock[APP])
+        self.assertEqual((release / 'cluster/androidauto-nav-startup').read_bytes(), patch_startup((DUMP / APP).read_bytes()))
         boot = (release / 'cluster/boot-runtime.sh').read_text()
         for value in (stock[APP], stock[LIBRARY], sha(release / 'cluster/cluster-control.so')):
             self.assertIn(value, boot)
@@ -153,6 +155,32 @@ class InstallTest(unittest.TestCase):
         shutil.rmtree(self.root / 'run/hmiplus')
         self.assertEqual(self.device.run('uninstall')['message_id'], 'uninstalled')
         self.assertEqual(sorted(path.name for path in (self.root / 'vw').iterdir()), ['hmi', 'hmiroot.sh'])
+
+    def test_only_a_later_start_gets_the_repaired_program(self):
+        """Run the block of boot-runtime.sh with a marker, a mount and a label command of this test."""
+        folder = self.root / 'start'
+        folder.mkdir()
+        marker, app, repaired = folder / 'marker', folder / 'app', folder / 'androidauto-nav-startup'
+        script = ('set -eu\nhash(){ sha256sum "$1" | cut -d " " -f1; }\nlog(){ echo "$*"; }\n'
+                  'chsmack(){ echo "label $2"; }\nmount(){ cat "$2" >"$3"; }\n'
+                  'release=$1 base=$1/base app=$1/app stock_app=$2 patched_app=$3 mounted_lib=$4 mounted_app=0\nmkdir -p "$base"\n'
+                  + WARM_START.replace('/tmp/checkReadyAA.conf', str(marker)) + 'echo "mounted=$mounted_app"\n')
+        stock = sha(DUMP / APP)
+        patched = hashlib.sha256(patch_startup((DUMP / APP).read_bytes())).hexdigest()
+
+        def start(lib='0', expected=patched):
+            return subprocess.run(['sh', '-c', script, 'sh', str(folder), stock, expected, lib], check=True,
+                                  stdout=subprocess.PIPE, encoding='utf-8').stdout.split('\n')[:-1]
+        shutil.copyfile(DUMP / APP, app)
+        repaired.write_bytes(patch_startup((DUMP / APP).read_bytes()))
+        self.assertEqual(start(), ['mounted=0'])
+        self.assertEqual(sha(app), stock)
+        marker.touch()
+        self.assertEqual(start(expected='0' * 64), ['label *', 'NAVIGATION_REPAIR_SKIPPED factory program stays', 'mounted=0'])
+        self.assertEqual(sha(app), stock)
+        self.assertEqual(start(lib='1'), ['label *', 'NAVIGATION_REPAIRED', 'mounted=1'])
+        self.assertEqual(sha(app), patched)
+        self.assertEqual(start(), ['mounted=0'])
 
     def test_changed_stock_file_is_refused(self):
         with open(self.root / LIBRARY, 'ab') as stream:

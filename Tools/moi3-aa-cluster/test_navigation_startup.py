@@ -14,6 +14,9 @@ output=patch.patch(stock);blob=patch.payload(layout)
 if digest==patch.STOCK_1899_SHA:
  readiness=(0x54098,0x540b4)
  cold_start=(0x54148,0x542a0)
+elif digest in (patch.STOCK_0870_SHA,patch.STOCK_0889_SHA):
+ readiness=(0x54050,0x54074)
+ cold_start=(0x54084,0x54204)
 else:
  readiness=(0x540d0,0x540f4)
  cold_start=(0x54104,0x54190)

@@ -4,11 +4,11 @@ from dataclasses import replace
 from functools import partial
 
 from mu0889_native import APP, RECEIVER, native_payload
+from patch_navigation_startup import STOCK_0870_SHA
 from prepare_mu0889 import FEATURES, NEWEST, PROFILE as MU0889
 
-RELEASE = '20261231-v131-mu0870'
 STOCK_NATIVE = {
-    APP: 'c017939a43c909fe1ce82ee31848d9b8357c19470e3d4128f1f308e731cb0cde',
+    APP: STOCK_0870_SHA,
     RECEIVER: '7986a550d289c763ef99a7240e07536d58abc5ada4c4a9171e0b545fc0d3ba09',
 }
 PROFILE = replace(
@@ -21,7 +21,7 @@ PROFILE = replace(
     },
     # Its Android Auto library has the addresses of the reference build.
     native_payload=partial(native_payload, native=STOCK_NATIVE, sites=(0xeb9b4, 0xfcfe0)),
-    guide=(NEWEST, NEWEST + FEATURES.replace('MU0889 (H40.272.324)', 'MU0870 (H40.272.284)')), minimum_sequence=2026123101,
+    guide=(NEWEST, NEWEST + FEATURES.replace('MU0889 (H40.272.324)', 'MU0870 (H40.272.284)')), minimum_sequence=2027010101,
     title='HMI+ 1.3 MU0870 partial port (experimental)',
-    notes='- Add MU0870 (H40.272.284) with the features of the MU0889 port. Only for the 9.2 inch screen.'
+    notes='- Add MU0870 (H40.272.284) with the features of the MU0889 port. Only for the 9.2 inch screen.',
 )

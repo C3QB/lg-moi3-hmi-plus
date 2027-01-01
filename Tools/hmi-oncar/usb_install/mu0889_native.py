@@ -5,11 +5,12 @@ from pathlib import Path
 import struct
 
 from mu1969_native import native_members
+from patch_navigation_startup import STOCK_0889_SHA, patch as patch_startup
 from patch_protocol43 import patch as patch_protocol
 from prepare_mu1940 import APP, RECEIVER, pinned, replace_once, stock_native_path
 
 STOCK_NATIVE = {
-    APP: 'b7c3bdcda725e8ef65243a1b3b13386df49ca1b4f7f66e6f90b2238d8bd910cb',
+    APP: STOCK_0889_SHA,
     RECEIVER: 'dec88e9d82fb4c9d0c593628927221a934d73fd80a0848035ead372f99389ddf',
 }
 CARPLAY_FIRMWARE_H40 = ''.join(
@@ -18,8 +19,23 @@ ACTIVATION = 'HMI+/system/cluster/activate.py'
 VERSION_SITE = 0xe2c4c        # Controller::sendVersionRequest
 NAVIGATION_STATUS = 0x100cc8  # NavigationStatusEndpoint::routeMessage + 0x1c0
 
-# MU0870 and MU0889 differ from the later firmware in some ways: Android Auto has another user and no SMACK label of its own,
-# and their executable always starts Simplenav itself. It needs no startup patch, so it is not mounted over.
+# Android Auto starts Simplenav only the first time after a boot. When it starts again in the same boot, the repaired executable
+# takes its place. The first start keeps the factory file. The copy gets no execute label, because the factory file has none.
+WARM_START = '''warm_start(){
+ [ -e /tmp/checkReadyAA.conf ] && [ "$(hash "$app")" = "$stock_app" ] || return 0
+ cp "$release/androidauto-nav-startup" "$base/androidauto" &&
+ chmod 755 "$base/androidauto" &&
+ chsmack -a '*' "$base/androidauto" &&
+ [ "$(hash "$base/androidauto")" = "$patched_app" ] &&
+ mount --bind "$base/androidauto" "$app" &&
+ mounted_app=$mounted_lib &&
+ log NAVIGATION_REPAIRED
+}
+phase=navigation
+warm_start || log 'NAVIGATION_REPAIR_SKIPPED factory program stays'
+'''
+
+# MU0870 and MU0889 differ from the later firmware in some ways: Android Auto has another user and no SMACK label of its own.
 BOOT_CHANGES = (
     ('case "$name" in \'\'|*[!A-Za-z0-9-]*) exit 0;; esac\n',
      'case "$name" in \'\'|*[!A-Za-z0-9-]*) exit 0;; esac\n'
@@ -31,7 +47,11 @@ BOOT_CHANGES = (
      'chmod 644 "$base/cluster.ini";chsmack -a \'*\' "$base/cluster.ini"'),
     ('chown 939:44 "$file";chsmack -a androidauto::app "$file"',
      'chown "$aa_owner" "$file";chsmack -a \'*\' "$file"'),
+    (' [ "$(hash "$app")" = "$patched_app" ]\n [ "$(hash "$lib")" = "$control" ]\nelse\n',
+     ' case "$(hash "$app")" in "$stock_app"|"$patched_app") ;; *) exit 1;; esac\n [ "$(hash "$lib")" = "$control" ]\nelse\n'),
     (' mount --bind "$release/androidauto-nav-startup" "$app"\n mounted_app=1\n', ''),
+    ('[ "$(hash "$app")" = "$patched_app" ]\n [ "$(hash "$lib")" = "$control" ]\nphase=helper\n',
+     '[ "$(hash "$lib")" = "$control" ]\n' + WARM_START + 'phase=helper\n'),
     ('CLUSTER_ROUTE_CONTRACT=1\\nCLUSTER_ENCODER_30FPS=1\\nCLUSTER_QUALITY_PROFILE=1\\nCLUSTER_BAP_PUBLISHER=%s\\n\' '
      '"$base" "$uuid" "$boot" "$control" "$release/cluster-bap-publish.py"',
      'CLUSTER_ROUTE_CONTRACT=1\\nCLUSTER_ENCODER_30FPS=1\\nCLUSTER_QUALITY_PROFILE=1\\n'
@@ -49,7 +69,7 @@ def finish_receiver(source, version_site, navigation_status):
 
 
 def native_payload(archive, dump, compiled_receiver, native=STOCK_NATIVE, sites=(VERSION_SITE, NAVIGATION_STATUS)):
-    app = pinned(stock_native_path(dump, APP), native[APP])
+    app = patch_startup(pinned(stock_native_path(dump, APP), native[APP]))
     stock = pinned(stock_native_path(dump, RECEIVER), native[RECEIVER])
     compiled = compiled_receiver.read_bytes()
     # The injected build keeps every factory byte except two program headers, DT_INIT and the version sites.
@@ -68,9 +88,12 @@ def carplay_changes(archive):
     source = (Path(__file__).resolve().parents[2] / 'moi3-carplay-cluster/activate.py').read_text(encoding='utf-8')
     if CARPLAY_FIRMWARE_H40 not in source:
         raise ValueError('The maintained MU0870 and MU0889 CarPlay selector is missing')
+    base = archive.read(ACTIVATION).decode('utf-8')
+    if CARPLAY_FIRMWARE_H40 in base:  # The base package already has one of the two
+        return {}
     pins = [ast.get_source_segment(source, node) for node in ast.parse(source).body if isinstance(node, ast.Assign)
             and any(isinstance(target, ast.Name) and target.id in ('STOCK_0870', 'STOCK_0889') for target in node.targets)]
-    selector = replace_once(archive.read(ACTIVATION).decode('utf-8'), 'def firmware(root):',
+    selector = replace_once(base, 'def firmware(root):',
                             '\n\n\n'.join(pins + ['def firmware(root):']))
     versions = '    for column, version in enumerate('
     selector = replace_once(selector, versions, CARPLAY_FIRMWARE_H40 + versions)
