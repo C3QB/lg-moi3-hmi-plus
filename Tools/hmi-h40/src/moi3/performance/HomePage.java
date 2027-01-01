@@ -29,7 +29,7 @@ import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
- * An extra page after the factory pages of the H40 home screen, with three HMI+ tiles. The home screen is one paged list of
+ * Extra pages after the factory pages of the H40 home screen, with HMI+ tiles that the driver chooses. The home screen is one paged list of
  * tiles, and the factory calls every page after its second one "none", so it leaves the page alone. The
  * factory tiles keep their place on the screen; some get another width where that does not show, see install().
  */
@@ -38,10 +38,10 @@ final class HomePage {
     private static final String[] SLOTS={"ScreenAreaTileS1","ScreenAreaTileS2","ScreenAreaTileS3","ScreenAreaTileS4","ScreenAreaTileS5","ScreenAreaTileS6"};
     /** Where a tile picture starts in its place, as for the factory tiles; the slanted edges of two neighbours share the space between. */
     private static final int[] SHIFT={-30,-30,-29};
-    private static final int TILES=3,SCREEN=1280,HEIGHT=470,CONTENT=400,TITLE_END=58;
+    /** TILES is the number on one page, PLACES on all HMI+ pages together. */
+    private static final int TILES=HomePageSettings.PER_PAGE,PLACES=HomePageSettings.PLACES,SCREEN=1280,HEIGHT=470,CONTENT=400,TITLE_END=58;
     /** Events of the home screen for the list. The factory has two pages, so for it these are "show page 2" and "show page 1". */
     private static final int NEXT_PAGE=2100000012,PREVIOUS_PAGE=2100000013;
-    static final int SPORT=0,ENGINE=1,MONITOR=2;
     private static final AtomicBoolean pending=new AtomicBoolean();
     private static volatile Handler shown;
     private static int calls;
@@ -75,22 +75,26 @@ final class HomePage {
         Tile(Page page,int place){this.page=page;this.place=place;}
         @Override public void init(ViewModel view){page.hook();super.init(view);}
         void draw(){
-            if(place==MONITOR){
-                panel.data.begin(ThemeData.MONITOR,4);
-                ThemeReadings.applyMonitor(panel.data,HmiMonitorPage.latestSnapshot(),TileTheme.WORDS);
-            }else(place==SPORT?HomeValues.values:HomeValues.engine).fill(panel.data);
+            int[] chosen=HomePageSettings.shown();
+            if(place>=chosen.length){ // The end of the last page: only the background.
+                if(panel.active())panel.hideAll();
+                return;
+            }
+            if(!panel.active())panel.show();
+            HomeValues.fill(chosen[place],panel.data,panel.state);
             panel.palette.set(ShiftLightTheme.accentColor(),false);
             panel.refresh(true,CONTENT,HEIGHT,TITLE_END,0f,0f,0f,false);
         }
     }
 
-    /** The three tiles in the factory list. The list copies tiles and fills the copies, which the factory code can only do for its own. */
+    /** The tiles in the factory list. The list copies tiles and fills the copies, which the factory code can only do for its own. */
     private static final class Page {
         final WidgetList list;
         final List<Tile> tiles=new ArrayList<Tile>();
         private final int[] width=new int[TILES],shift=SHIFT.clone(),art=new int[TILES],artWidth=new int[TILES];
         private final Image[] back=new Image[TILES];
-        private boolean open;
+        /** HMI+ pages that the list has now. */
+        private int pages;
         private WidgetCloneFactory stockFactory,factory;
         private ListItemTransfer stockTransfer,transfer;
 
@@ -113,17 +117,16 @@ final class HomePage {
         Tile make(int place){
             Tile tile=new Tile(this,place);
             ListItemParams p=new ListItemParams();
-            p.width=width[place];p.height=HEIGHT;p.layoutable=false;p.visible=open;
+            int column=place%TILES;
+            p.width=width[column];p.height=HEIGHT;p.layoutable=false;p.visible=place/TILES<pages;
             tile.init(p,"HMIPlusHome_"+place,0);
             tile.setUI(new ListItemUI());
             tile.setController(new DefaultListItemController());
             List<WidgetModel> widgets=new ArrayList<WidgetModel>();
-            tile.panel=ThemePanel.create(place==MONITOR?PerformancePage.HMI_MONITOR:VehicleReadings.RSI_POWER,CONTENT,
-                Math.round(ThemeFit.ORIGIN[TILES+place]),label(),TILES+place,widgets);
-            for(WidgetModel widget:widgets)widget.set_x(widget.get_x()+shift[place]);
-            if(back[place]!=null)widgets.add(0,ClusterPixelControl.image("HMIPlusHome_Back",back[place],Color.WHITE,art[place],0,artWidth[place],HEIGHT));
+            tile.panel=ThemePanel.create(VehicleReadings.RSI_POWER,CONTENT,Math.round(ThemeFit.ORIGIN[TILES+column]),label(),TILES+column,widgets);
+            for(WidgetModel widget:widgets)widget.set_x(widget.get_x()+shift[column]);
+            if(back[column]!=null)widgets.add(0,ClusterPixelControl.image("HMIPlusHome_Back",back[column],Color.WHITE,art[column],0,artWidth[column],HEIGHT));
             tile.setChildren(widgets.toArray(new WidgetModel[0]));
-            tile.panel.show();
             tile.draw();
             tiles.add(tile);
             return tile;
@@ -141,7 +144,7 @@ final class HomePage {
          * the tiles at the right end become narrower outside the screen, and the first tile of a page starts a little later.
          */
         void install(){
-            WidgetModel[] stock=list.getChildren(),slots=new WidgetModel[SLOTS.length],next=Arrays.copyOf(stock,stock.length+TILES);
+            WidgetModel[] stock=list.getChildren(),slots=new WidgetModel[SLOTS.length],next=Arrays.copyOf(stock,stock.length+PLACES);
             for(WidgetModel child:stock)for(int i=0;i<SLOTS.length;i++)if(SLOTS[i].equals(child.get_name()))slots[i]=child;
             for(WidgetModel slot:slots)if(slot==null)throw new IllegalStateException("tile missing");
             int gap=list.get_spacingHorizontal(),end=2*gap,row=2*gap;
@@ -161,7 +164,7 @@ final class HomePage {
             slots[5].set_width(right);
             for(int i=0;i<TILES;i++)width[i]=slots[TILES+i].get_width();
             shift[0]+=start;
-            for(int i=0;i<TILES;i++)next[stock.length+i]=make(i);
+            for(int i=0;i<PLACES;i++)next[stock.length+i]=make(i);
             list.setChildren(next);
         }
         private static Image shape(WidgetModel slot){
@@ -170,27 +173,29 @@ final class HomePage {
         }
         /** Only when the switch is on and behind two full factory pages: some units and moments have other tiles. */
         void follow(){
-            boolean two=HomePageSettings.checked();
+            boolean two=true;
             for(WidgetModel child:list.getChildren())if(!(child instanceof Tile)&&child instanceof ListItemModel)
                 two&=(child.is_visible()&&child.is_availableInVariant())==Arrays.asList(SLOTS).contains(child.get_name());
-            if(two==open)return;
-            open=two;
-            if(!open&&list.getViewport().x>list.get_width()+list.get_spacingPage())list.setViewportX(0);
-            for(Tile tile:new ArrayList<Tile>(tiles))tile.set_visible(open);
-            System.err.println("[HOME PAGE] "+(open?"Shown":HomePageSettings.checked()?"Hidden, the home screen has other tiles now":"Switched off"));
+            int wanted=two?(HomePageSettings.shown().length+TILES-1)/TILES:0;
+            if(wanted==pages)return;
+            pages=wanted;
+            if(list.getViewport().x>step()*(1+pages))list.setViewportX(0);
+            for(Tile tile:new ArrayList<Tile>(tiles))tile.set_visible(tile.place/TILES<pages);
+            System.err.println("[HOME PAGE] "+(pages>0?"Shown, pages "+pages:two?"Switched off":"Hidden, the home screen has other tiles now"));
         }
         /** Halfway to this page or further; the first page is 0. */
-        boolean reached(int page){return open&&list.getViewport().x*2>(list.get_width()+list.get_spacingPage())*(page*2-1);}
+        boolean reached(int page){return pages>0&&list.getViewport().x*2>step()*(page*2-1);}
+        /** From one page to the next. */
+        private int step(){return list.get_width()+list.get_spacingPage();}
         /** The factory call for a step back, but to the first tile. */
         void first(){
             AbstractList.disableListSelection();
             list.snap(0,1);
         }
-        /** The page is on the screen, or a part of it during a swipe. */
-        boolean visible(){
-            int first=list.get_itemCount()-TILES;
-            return open&&first>=0&&list.getViewport().x+list.get_width()>list.getItemX(first)+150;
-        }
+        /** An HMI+ page is on the screen, or a part of it during a swipe. */
+        boolean visible(){return pages>0&&list.getViewport().x+list.get_width()>2*step()+150;}
+        /** The tile is on the page in view or next to it. */
+        boolean near(Tile tile){return Math.abs(list.getViewport().x-step()*(2+tile.place/TILES))<=step();}
     }
 
     /** The factory handler of the home screen with one step more after its setup. */
@@ -221,7 +226,7 @@ final class HomePage {
         public void activate(){
             factory.activate();
             if(page==null)return;
-            HmiMonitorPage.visible(HomePageSettings.checked()); // Stays on, so the monitor also shows the minute before the page was opened.
+            HmiMonitorPage.visible(HomePageSettings.shows(HomePageSettings.MONITOR)); // Stays on, so the monitor also shows the minute before the page was opened.
             shown=this;
             refresh();
         }
@@ -251,7 +256,7 @@ final class HomePage {
             try{
                 page.follow();
                 visible=page.visible();
-                if(visible)for(Tile tile:new ArrayList<Tile>(page.tiles))tile.draw();
+                if(visible)for(Tile tile:new ArrayList<Tile>(page.tiles))if(page.near(tile))tile.draw();
             }catch(RuntimeException|LinkageError failure){fail(failure);}
         }
         private void fail(Throwable failure){

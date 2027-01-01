@@ -80,6 +80,12 @@ def main():
         # The test is in the package of the class that it drives, so it goes on the boot class path with the modules.
         failed |= subprocess.run([*java, path(loader, modules, factory, [work, work / 'map']), '-Djava.awt.headless=true',
                                   '--add-opens', 'java.base/java.lang=ALL-UNNAMED', 'moi3.performance.MapTileTest', str(hmi)], env=env).returncode
+        subprocess.run(['javac', '-nowarn', '-cp', os.pathsep.join(map(str, [work, *modules, *factory])), '-d', str(work / 'home'),
+                        str(HERE / 'HomePageTest.java')], check=True, env=env, stderr=subprocess.DEVNULL)
+        print('home screen pages', flush=True)
+        failed |= subprocess.run([*java, path(loader, modules, factory, [work, work / 'home']), '-Djava.awt.headless=true',
+                                  '-Dmoi3.homepage.settings.file=' + str(work / 'pages.off'),
+                                  '--add-opens', 'java.base/java.lang=ALL-UNNAMED', 'moi3.performance.HomePageTest', str(hmi)], env=env).returncode
         subprocess.run(['javac', '-nowarn', '-cp', os.pathsep.join(map(str, [*modules, *factory])), '-d', str(work),
                         str(HERE / 'HomeValuesTest.java')], check=True, env=env, stderr=subprocess.DEVNULL)
         print('car values of the HMI+ page', flush=True)

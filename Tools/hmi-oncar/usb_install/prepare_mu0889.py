@@ -18,12 +18,13 @@ FEATURES = ('MU0889 (H40.272.324) has no SEAT tile home screen. It gets the Andr
 PROFILE = FirmwareUpdate(
     software=SOFTWARE, firmware=FIRMWARE, stock_hmi=STOCK_HMI, stock_skins={},
     native_stock=STOCK_NATIVE, native_payload=native_payload,
-    guide=(NEWEST, NEWEST + FEATURES), carplay_changes=carplay_changes, minimum_sequence=2027010101,
+    guide=(NEWEST, NEWEST + FEATURES), carplay_changes=carplay_changes, minimum_sequence=2027010109,
     title='HMI+ 1.3 MU0889 partial port (experimental)',
     notes=('- Add MU0889 (H40.272.324): Android Auto cluster map and HMI+ settings. Only for the 9.2 inch screen.\n'
            '- Add full-screen Android Auto for the 1280x640 display of MU0889, with a switch in Android Auto settings.\n'
            '- Add an experimental CarPlay cluster map for MU0889. Tried in one car.\n'
-           '- Add a third home screen page on MU0889 with car values, engine temperatures and the HMI monitor. It can be switched off.\n'
+           '- Add up to three extra home screen pages on MU0889 with nine tiles. Choose them from twelve kinds in Display & tiles,\n'
+           '  including the drive battery and electric consumption of a hybrid. Not tested in a hybrid yet.\n'
            '- Add Navigation tile source for the large map tile of MU0889.\n'
            '- Start Simplenav again when Android Auto restarts without a reboot.\n'
            '- Not tested in a car yet on MU0889: start-stop, driving profile and Lane Assist settings, and rollback.\n'

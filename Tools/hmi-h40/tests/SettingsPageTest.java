@@ -59,7 +59,7 @@ public final class SettingsPageTest {
         if (r == double.class) return 0d;
         if (r == String.class) return "";
         if (r.isArray()) {
-            Object array = Array.newInstance(r.getComponentType(), r.getComponentType().isPrimitive() || r.getComponentType() == String.class ? 40 : 0);
+            Object array = Array.newInstance(r.getComponentType(), r.getComponentType().isPrimitive() || r.getComponentType() == String.class || r.getComponentType() == de.vw.mib.graphics.image.Image.class ? 40 : 0);
             if (r.getComponentType() == String.class) Arrays.fill((String[]) array, "");
             return array;
         }
@@ -380,6 +380,7 @@ public final class SettingsPageTest {
 
     public static void main(String[] args) throws Exception {
         int skin = Integer.parseInt(args[1]);
+        Files.deleteIfExists(Paths.get(System.getProperty("moi3.homepage.settings.file").replace(".off", ".tiles"))); // of the run before
         String language = args.length > 2 ? args[2] : "en_GB";
         File folder = Files.createTempDirectory("page").toFile();
         File values = new File(folder, "settings/cluster-map.ini"), sources = new File(folder, "settings/map-sources.ini");
@@ -420,9 +421,24 @@ public final class SettingsPageTest {
         File hidden = new File(System.getProperty("moi3.homepage.settings.file"));
         press(screen, 500, "HMIPlus_Button");
         show(screen);
-        check(rows(screen).size() == 1, "display page: the switch of the HMI+ page");
+        check(rows(screen).size() == 10, "display page: the switch of the HMI+ pages and nine tiles");
+        File tiles = new File(hidden.getPath().replace(".off", ".tiles"));
+        press(screen, 594, "HMIPlus_DropDownButton");
+        show(screen);
+        check(rows(screen).size() == 13 && ((AbstractButtonModel) find(row(screen, 570), "HMIPlus_Button")).is_activated(), "page of tile 4: off and twelve tiles");
+        press(screen, 581, "HMIPlus_Button");
+        check(rows(screen).size() == 13 && ((AbstractButtonModel) find(row(screen, 581), "HMIPlus_Button")).is_activated()
+            && !((AbstractButtonModel) find(row(screen, 570), "HMIPlus_Button")).is_activated(), "the page stays open and the mark moves");
+        back(screen);
+        check(read(tiles).equals("sport,engine,monitor,hv-battery,off,off,off,off,off\n"), "tile 4: saved as " + read(tiles).trim());
+        check(text(row(screen, 594)).split(" \\| ").length == 2, "tile 4: " + text(row(screen, 594)));
+        press(screen, 593, "HMIPlus_DropDownButton");
+        check(((AbstractButtonModel) find(row(screen, 573), "HMIPlus_Button")).is_activated() && !((AbstractButtonModel) find(row(screen, 581), "HMIPlus_Button")).is_activated(), "page of tile 3: " + text(find(screen.getView(), "headline")));
+        back(screen);
+        check(rows(screen).size() == 10, "back button: display page");
         press(screen, 590, "HMIPlus_Button");
         check(hidden.exists(), "HMI+ page off: saved");
+        check(!row(screen, 594).is_enabled(), "tiles are grey while the pages are off");
         press(screen, 590, "HMIPlus_Button");
         check(!hidden.exists(), "HMI+ page on again");
         back(screen);

@@ -29,9 +29,14 @@ final class ThemeData {
         /** State colour of the fill (0 = the normal accent ramp) and of the tag text. */
         int color, tagColor;
         String minText = "", maxText = "";
+        /** Widest figure of a row: its caption keeps one size while the figure changes. Empty: the caption follows the figure. */
+        String widest = "";
+        /** Size of a single figure, 0 for the normal one. */
+        float figure;
 
         void clear() {
-            label = text = unit = note = tag = minText = maxText = "";
+            label = text = unit = note = tag = minText = maxText = widest = "";
+            figure = 0f;
             text = "--";
             value = peak = mark = idealLow = idealHigh = Double.NaN;
             min = 0;
@@ -48,6 +53,8 @@ final class ThemeData {
             h = mix(h, tag);
             h = mix(h, minText);
             h = mix(h, maxText);
+            h = mix(h, widest);
+            h = mix(h, figure);
             h = mix(h, value);
             h = mix(h, min);
             h = mix(h, max);

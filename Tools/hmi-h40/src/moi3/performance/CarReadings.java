@@ -14,7 +14,10 @@ import org.dsi.ifc.carvehiclestates.DynamicVehicleInfoHighFrequent;
 import org.dsi.ifc.carvehiclestates.DynamicVehicleInfoHighFrequentViewOptions;
 import org.dsi.ifc.carvehiclestates.DynamicVehicleInfoMidFrequent;
 import org.dsi.ifc.carvehiclestates.DynamicVehicleInfoMidFrequentViewOptions;
+import org.dsi.ifc.carvehiclestates.OilLevelData;
 import org.dsi.ifc.carvehiclestates.SemiStaticVehicleData;
+import org.dsi.ifc.global.CarBCSpeed;
+import org.dsi.ifc.global.CarConstants;
 import org.dsi.ifc.global.CarViewOption;
 
 /**
@@ -24,13 +27,15 @@ import org.dsi.ifc.global.CarViewOption;
 final class CarReadings implements DSICarVehicleStatesListener,DSIServiceStateListener {
     private static final int[] ATTRIBUTES={DSICarVehicleStates.ATTR_DYNAMICVEHICLEINFOHIGHFREQUENTVIEWOPTIONS,
         DSICarVehicleStates.ATTR_DYNAMICVEHICLEINFOHIGHFREQUENT,DSICarVehicleStates.ATTR_DYNAMICVEHICLEINFOMIDFREQUENTVIEWOPTIONS,
-        DSICarVehicleStates.ATTR_DYNAMICVEHICLEINFOMIDFREQUENT,DSICarVehicleStates.ATTR_SEMISTATICVEHICLEDATA};
+        DSICarVehicleStates.ATTR_DYNAMICVEHICLEINFOMIDFREQUENT,DSICarVehicleStates.ATTR_SEMISTATICVEHICLEDATA,DSICarVehicleStates.ATTR_OILLEVELDATA};
     private static final double GRAVITY=9.81,POWER=9549;
     private DSIProxy proxy;
     private DSICarVehicleStates states;
     private DynamicVehicleInfoHighFrequentViewOptions options;
     private DynamicVehicleInfoHighFrequent now;
     private SemiStaticVehicleData limits;
+    private double voltage=Double.NaN;
+    private int oilLevel=-1;
     private boolean sawPressure,sawRelative,sawPower,sawTorque,sawAcceleration;
     private String loggedOptions;
     private boolean logged;
@@ -111,6 +116,11 @@ final class CarReadings implements DSICarVehicleStatesListener,DSIServiceStateLi
         double next=oil!=0&&oil>-50&&oil<200||oil==0&&middle!=null&&there(middle.gearboxOilTemperature)?oil:Double.NaN;
         if(Double.isNaN(gearboxOil)&&!Double.isNaN(next))System.err.println("[HOME PAGE] Gearbox oil "+oil+" C");
         gearboxOil=next;
+        voltage=valid==DSIListener.ATTRVALIDFLAG_VALID&&value!=null&&value.batteryVoltage>4&&value.batteryVoltage<20?value.batteryVoltage:Double.NaN;
+    }
+    /** The factory shows the oil level in eight steps, on cars that measure it. */
+    public synchronized void updateOilLevelData(OilLevelData value,int valid){
+        oilLevel=valid==DSIListener.ATTRVALIDFLAG_VALID&&value!=null&&value.oilsystem&&value.bargraph&&value.level>=0&&value.level<=8?value.level:-1;
     }
     public synchronized void updateSemiStaticVehicleData(SemiStaticVehicleData value,int valid){
         limits=valid==DSIListener.ATTRVALIDFLAG_VALID?value:null;
@@ -150,8 +160,22 @@ final class CarReadings implements DSICarVehicleStatesListener,DSIServiceStateLi
     synchronized boolean hasPower(){return sawPower||sawTorque||options!=null&&(there(options.currentOutputPower)||there(options.currentTorque));}
     /** The factory takes the lateral value as g and the longitudinal one as m/s2. */
     synchronized double g(){return now!=null&&hasG()?Math.hypot(now.lateralAcceleration,now.longitudinalAcceleration/GRAVITY):Double.NaN;}
+    /** Both in g; right and forward are positive. The car sends left as positive. */
+    synchronized double lateral(){return now!=null&&hasG()?0-now.lateralAcceleration:Double.NaN;}
+    synchronized double longitudinal(){return now!=null&&hasG()?now.longitudinalAcceleration/GRAVITY:Double.NaN;}
     synchronized boolean hasG(){return sawAcceleration||options!=null&&there(options.lateralAcceleration)&&there(options.longitudinalAcceleration);}
     synchronized double engineSpeed(){return now!=null&&now.engineSpeed>=0&&now.engineSpeed<10000?now.engineSpeed:Double.NaN;}
+    synchronized double torque(){return now!=null&&(sawTorque||options!=null&&there(options.currentTorque))?now.currentTorque:Double.NaN;}
+    private static boolean known(CarBCSpeed speed){return speed!=null&&speed.speedValueState==CarConstants.BCVALUESTATE_VALID&&speed.speedValue>=0&&speed.speedValue<400;}
+    /** The real speed, or the one of the cockpit on a car that sends only that. */
+    private CarBCSpeed speedSource(){return now==null?null:known(now.realVehicleSpeed)?now.realVehicleSpeed:known(now.vehicleSpeed)?now.vehicleSpeed:null;}
+    synchronized double speed(){CarBCSpeed speed=speedSource();return speed==null?Double.NaN:speed.speedValue;}
+    synchronized boolean milesPerHour(){CarBCSpeed speed=speedSource();return speed!=null&&speed.speedUnit==CarConstants.SPEEDUNIT_MPH;}
+    synchronized double accelerator(){return now!=null&&options!=null&&there(options.acceleratorPosition)&&now.acceleratorPosition>=0&&now.acceleratorPosition<=100?now.acceleratorPosition:Double.NaN;}
+    synchronized double brake(){return now!=null&&options!=null&&there(options.brakePressure)&&now.brakePressure>=0&&now.brakePressure<400?now.brakePressure:Double.NaN;}
+    synchronized double voltage(){return voltage;}
+    /** Steps of eight, or not a number. */
+    synchronized double oilLevel(){return oilLevel<0?Double.NaN:oilLevel;}
     synchronized double gearboxOil(){return gearboxOil;}
     synchronized boolean hasGearboxOil(){return !Double.isNaN(gearboxOil);}
     synchronized double engineOil(){return engineOil;}
@@ -159,5 +183,6 @@ final class CarReadings implements DSICarVehicleStatesListener,DSIServiceStateLi
     synchronized double coolant(){return coolant;}
     synchronized boolean fahrenheit(){return fahrenheit;}
     synchronized double maxBoost(){return limits!=null&&limits.maxChargingAirPressure>0?limits.maxChargingAirPressure:3;}
+    synchronized double maxTorque(){return limits!=null&&limits.maxTorque>0?limits.maxTorque:250;}
     synchronized double maxPower(){return limits!=null&&limits.maxOutputPower>0?limits.maxOutputPower:100;}
 }

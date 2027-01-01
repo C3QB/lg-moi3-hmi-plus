@@ -53,7 +53,7 @@ final class ThemeBars {
         boolean showMax = data.showMax && Double.isFinite(cell.mark) && !cell.note.isEmpty();
         float valueRight = showMax ? L + span * 0.64f : right;
         boolean has = cell.present();
-        scene.numberUnit(cell.text, cell.unit, valueRight, 246f, figure(cell, 120f, valueRight - L), UNIT, ThemeScene.RIGHT, has ? ThemePalette.TEXT : ThemePalette.CAPTION, ThemePalette.CAPTION);
+        scene.numberUnit(cell.text, cell.unit, valueRight, 246f, figure(cell, cell.figure > 0f ? cell.figure : 120f, valueRight - L), UNIT, ThemeScene.RIGHT, has ? ThemePalette.TEXT : ThemePalette.CAPTION, ThemePalette.CAPTION);
         if (showMax) {
             scene.text(ThemeKit.up(words, "instrument.max"), right, 168f, 24f, ThemeScene.RIGHT, ThemePalette.CAPTION);
             scene.numberUnit(cell.note, cell.unit, right, 210f, 44f, 24f, ThemeScene.RIGHT, ThemePalette.TEXT, ThemePalette.CAPTION);
@@ -112,7 +112,7 @@ final class ThemeBars {
             ThemeData.Cell cell = data.cell(i);
             float top = ThemeKit.TOP + i * pitch;
             float baseline = top + size * 0.86f;
-            float valueWidth = ThemeScene.width(cell.text, size) + (cell.unit.isEmpty() ? 0f : ThemeScene.width(cell.unit, size * 0.4f) + 8f);
+            float valueWidth = Math.max(ThemeScene.width(cell.text, size), ThemeScene.width(cell.widest, size)) + (cell.unit.isEmpty() ? 0f : ThemeScene.width(cell.unit, size * 0.4f) + 8f);
             scene.text(cell.label, L, baseline, ThemeKit.fitSize(cell.label, caption, span - valueWidth - 16f), ThemeScene.LEFT, ThemePalette.CAPTION);
             scene.numberUnit(cell.text, cell.unit, right, baseline, size, Math.max(22f, size * 0.4f), ThemeScene.RIGHT, ThemeKit.figureColor(cell), ThemePalette.CAPTION);
             float barTop = top + size + 12f;
