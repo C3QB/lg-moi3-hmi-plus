@@ -21,7 +21,7 @@ PROFILE = replace(
     },
     # Its Android Auto library has the addresses of the reference build.
     native_payload=partial(native_payload, native=STOCK_NATIVE, sites=(0xeb9b4, 0xfcfe0)),
-    guide=(NEWEST, NEWEST + FEATURES.replace('MU0889 (H40.272.324)', 'MU0870 (H40.272.284)')), minimum_sequence=2027010115,
+    guide=(NEWEST, NEWEST + FEATURES.replace('MU0889 (H40.272.324)', 'MU0870 (H40.272.284)')), minimum_sequence=2027010124,
     title='HMI+ 1.3 MU0870 partial port (experimental)',
     notes='- Add MU0870 (H40.272.284) with the features of the MU0889 port. Only for the 9.2 inch screen.',
 )

@@ -10,9 +10,9 @@ final class SportValues {
     static final SportValues NO_ENGINE=new SportValues(new Row[]{new Row("tile.page.engineSpeed",Double.NaN,7000,0,"rpm",null),
         new Row("tile.temperature.gearbox",Double.NaN,130,0,"\u00b0C",null),new Row("tile.temperature.coolant",Double.NaN,130,0,"\u00b0C",null)});
     /** The factory converts bar to the pressure unit of the car settings: 0 bar, 1 kPa, 2 psi. */
-    private static final String[] UNITS={"bar","kPa","psi"};
-    private static final double[] SCALE={1,100,14.50326};
-    private static final int[] DECIMALS={2,0,1};
+    static final String[] UNITS={"bar","kPa","psi"};
+    static final double[] SCALE={1,100,14.50326};
+    static final int[] DECIMALS={2,0,1};
     final Row[] rows;
     private SportValues(Row[] rows){this.rows=rows;}
 

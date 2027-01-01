@@ -18,15 +18,19 @@ FEATURES = ('MU0889 (H40.272.324) has no SEAT tile home screen. It gets the Andr
 PROFILE = FirmwareUpdate(
     software=SOFTWARE, firmware=FIRMWARE, stock_hmi=STOCK_HMI, stock_skins={},
     native_stock=STOCK_NATIVE, native_payload=native_payload,
-    guide=(NEWEST, NEWEST + FEATURES), carplay_changes=carplay_changes, minimum_sequence=2027010115,
+    guide=(NEWEST, NEWEST + FEATURES), carplay_changes=carplay_changes, minimum_sequence=2027010124,
     title='HMI+ 1.3 MU0889 partial port (experimental)',
     notes=('- Add MU0889 (H40.272.324): Android Auto cluster map and HMI+ settings. Only for the 9.2 inch screen.\n'
-           '- Add full-screen Android Auto for the 1280x640 display of MU0889, with a switch in Android Auto settings.\n'
+           '- Add full-screen Android Auto for the 1280x640 display of MU0889, with a switch and a DPI setting in Android Auto settings.\n'
            '- Add an experimental CarPlay cluster map for MU0889. Tried in one car.\n'
-           '- Add up to three extra home screen pages on MU0889 with nine tiles. Choose them from thirteen kinds in Display & tiles,\n'
+           '- Add up to three extra home screen pages on MU0889 with nine tiles. Choose them from 22 kinds in Display & tiles,\n'
            '  including the drive battery and electric consumption of a hybrid. Not tested in a hybrid yet.\n'
-           '- Add bar and background colours, for all of these tiles or for one, switches for min/max and scale numbers, and a shift light with its RPM settings.\n'
+           '- New kinds: clock, three launch timers, signal scope, compass, altitude, steering angle, and photos from the folder\n'
+           '  HMI+/Pictures on a USB stick. Not tested in a car yet.\n'
+           '- Show these tiles as bars, rings or round dials with 19 dial faces, each with its own colour and background. Also tick density,\n'
+           '  switches for min/max and scale numbers, and a shift light with its RPM settings.\n'
            '- Add Navigation tile source for the large map tile of MU0889.\n'
+           '- Add HMI+ to the main menu, and to the choices of the + buttons in the bar at the bottom.\n'
            '- Start Simplenav again when Android Auto restarts without a reboot.\n'
            '- Not tested in a car yet on MU0889: start-stop, driving profile and Lane Assist settings, and rollback.\n'
            '- The configurable Home tiles and lifecycle sounds are not available on MU0889.'),

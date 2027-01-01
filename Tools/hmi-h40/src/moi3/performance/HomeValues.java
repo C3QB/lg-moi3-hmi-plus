@@ -19,6 +19,8 @@ final class HomeValues {
     private Timer timer;
     private boolean open,quiet;
     private int calls;
+    /** The launch timers as they stand now, by tile; replaced and never changed. */
+    private volatile Launch[] launches=new Launch[HomePageSettings.count()];
     private HomeValues(){}
 
     private static SportValues[] none(){
@@ -52,14 +54,46 @@ final class HomeValues {
             levels.open();
             int unit=ASLCarFactory.getSportApi().getSportService().getBoostPressureUnit();
             SportValues[] next=values.clone();
+            long now=System.nanoTime()/1000000;
             for(int place:HomePageSettings.shown()){
                 int tile=HomePageSettings.tileAt(place);
                 SportValues read=SportValues.read(tile,car,levels,unit,values[tile]);
                 if(read!=null)next[tile]=read;
             }
+            others(unit,now);
             values=next;
             HomePage.changed();
         }catch(RuntimeException|LinkageError failure){fail(failure);}
+    }
+    /** The tiles that follow their values over time. They go on while another page is shown. */
+    private void others(int pressureUnit,long now){
+        boolean position=false;
+        Launch[] next=launches.clone();
+        for(int place=0;place<HomePageSettings.PLACES;place++){
+            int tile=HomePageSettings.checked()?HomePageSettings.tileAt(place):HomePageSettings.OFF;
+            if(tile==HomePageSettings.SCOPE){
+                for(int look=HomePageSettings.FIRST;look<=HomePageSettings.SECOND;look++)position|=HomeSignals.position(HomePageSettings.at(look,place));
+                HomeScope.at(place).sample(place,car,pressureUnit,now);
+            }else HomeScope.at(place).pause();
+            position|=tile==HomePageSettings.COMPASS||tile==HomePageSettings.ALTITUDE;
+            if(HomePageSettings.launch(tile)){
+                LaunchTimer timer=LaunchTimer.forPage(LAUNCHES[tile-HomePageSettings.LAUNCH],VehicleReadings.REAL_SPEED);
+                double speed=car.kilometresPerHour();
+                timer.update(now,!Double.isNaN(speed),speed,car.receivedAt(),car.reverse(),LaunchTimer.SLOW_GAP_MS);
+                next[tile]=new Launch(timer);
+            }
+        }
+        launches=next;
+        if(position&&now>=positionAt){positionAt=now+5000;HomePosition.open();}
+    }
+    private static final int[] LAUNCHES={LaunchTimer.PAGE_0_100,LaunchTimer.PAGE_0_60,LaunchTimer.PAGE_80_120};
+    private long positionAt;
+    private static final class Launch {
+        final LaunchTimer.Status status;final int tenths,best,from,target;final double progress;final boolean record;
+        Launch(LaunchTimer timer){
+            status=timer.status();tenths=timer.tenths();best=timer.bestTenths();progress=timer.progress();record=timer.record();
+            from=(int)timer.from;target=(int)timer.target;
+        }
     }
     private void fail(Throwable failure){
         timer.stop();
@@ -81,6 +115,24 @@ final class HomeValues {
             case HomePageSettings.VOLTAGE:voltage(data.cell(0),data,own==null?Double.NaN:own.car.voltage());break;
             case HomePageSettings.TYRES:tyres(data,own==null?null:own.levels);break;
             case HomePageSettings.SHIFT:shift(data,own==null?null:own.car,cue);break;
+            case HomePageSettings.LAUNCH:case HomePageSettings.LAUNCH_60:case HomePageSettings.LAUNCH_80_120:
+                Launch run=own==null?null:own.launches[tile];
+                if(run==null)run=new Launch(new LaunchTimer(tile==HomePageSettings.LAUNCH_80_120?80:0,tile==HomePageSettings.LAUNCH?100:tile==HomePageSettings.LAUNCH_60?60:120));
+                data.begin(ThemeData.LAUNCH,2);
+                ThemeReadings.applyLaunch(data,run.status,run.tenths,run.best,run.progress,run.record,run.from,run.target,TileTheme.WORDS,null);
+                break;
+            case HomePageSettings.CLOCK:data.begin(ThemeData.CLOCK,0);ThemeReadings.applyClock(data,HomePosition.second());break;
+            case HomePageSettings.COMPASS:compass(data,HomePosition.heading());break;
+            case HomePageSettings.ALTITUDE:
+                data.begin(ThemeData.ALTITUDE,1);
+                ThemeData.Cell height=data.cell(0);
+                height.value=HomePosition.altitude();
+                height.text=ThemeData.fixed(height.value,0,".");
+                height.unit=height.present()?HomePosition.altitudeUnit():"";
+                height.tag=TileText.text("tile.page.altitude");
+                break;
+            case HomePageSettings.STEERING:steering(data.cell(0),data,own==null?Double.NaN:own.car.steering());break;
+            case HomePageSettings.SCOPE:case HomePageSettings.PHOTOS:data.begin(ThemeData.SCALAR,0);break; // These have their own drawing.
             default:values[tile].fill(data);
         }
     }
@@ -117,6 +169,27 @@ final class HomeValues {
         data.redline=red>0&&red<VehicleReadings.RPM_MAX?(double)red/VehicleReadings.RPM_MAX:2; // Past the end: no red part
         data.stage=cue.update(rpm,System.nanoTime()).ordinal();
         if(data.stage==2)data.cue=TileText.text("theme.shift");
+    }
+    private static final String[] WINDS={"N","NE","E","SE","S","SW","W","NW"};
+    private static void compass(ThemeData data,double heading){
+        data.begin(ThemeData.COMPASS,1);
+        if(Double.isNaN(heading))return;
+        int whole=(int)Math.round(heading)%360;
+        data.heading=whole;
+        data.headingText=Integer.toString(whole);
+        data.headingWord=WINDS[(int)((whole+22.5)/45)%WINDS.length];
+    }
+    private static final int LOCK=500;
+    private static void steering(ThemeData.Cell cell,ThemeData data,double degrees){
+        data.begin(ThemeData.SCALAR,1);
+        cell.value=degrees;
+        cell.text=ThemeData.fixed(degrees,0,".")+(cell.present()?"\u00b0":"");
+        cell.widest="-"+LOCK+"\u00b0";
+        cell.signed=true;
+        cell.min=-LOCK;cell.max=LOCK;
+        cell.minText="-"+LOCK;cell.maxText=ThemeKit.signedScaleLabel(LOCK);
+        cell.figure=72f;
+        cell.tag=TileText.text("tile.page.steering");
     }
     private static void voltage(ThemeData.Cell cell,ThemeData data,double volts){
         data.begin(ThemeData.SCALAR,1);

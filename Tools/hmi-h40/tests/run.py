@@ -88,6 +88,12 @@ def main():
                                   '-Dmoi3.tile.theme.file=' + str(work / 'theme'), '-Dmoi3.shiftlight.settings.file=' + str(work / 'shift'),
                                   *(['-Dshapes=1'] if options.verbose else []),
                                   '--add-opens', 'java.base/java.lang=ALL-UNNAMED', 'moi3.performance.HomePageTest', str(hmi)], env=env).returncode
+        subprocess.run(['javac', '-nowarn', '-cp', os.pathsep.join(map(str, [work, *modules, *factory])), '-d', str(work / 'shortcut'),
+                        str(HERE / 'HomeShortcutTest.java')], check=True, env=env, stderr=subprocess.DEVNULL)
+        print('HMI+ button in the bar', flush=True)
+        failed |= subprocess.run([*java, path(loader, modules, factory, [work, work / 'shortcut']), '-Djava.awt.headless=true',
+                                  '-Dmoi3.homepage.settings.file=' + str(work / 'bar.off'),
+                                  '--add-opens', 'java.base/java.lang=ALL-UNNAMED', 'moi3.performance.HomeShortcutTest', str(hmi)], env=env).returncode
         subprocess.run(['javac', '-nowarn', '-cp', os.pathsep.join(map(str, [*modules, *factory])), '-d', str(work),
                         str(HERE / 'HomeValuesTest.java')], check=True, env=env, stderr=subprocess.DEVNULL)
         print('car values of the HMI+ page', flush=True)

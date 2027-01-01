@@ -5,15 +5,20 @@ import de.vw.mib.event.HMIEvent;
 import de.vw.mib.event.TouchEvent;
 import de.vw.mib.event.dispatcher.FrameworkEventDispatcher;
 import de.vw.mib.graphics.Color;
+import de.vw.mib.graphics.Graphics3D;
+import de.vw.mib.graphics.Rectangle;
 import de.vw.mib.graphics.image.Image;
 import de.vw.mib.view.internal.LifeCycleViewHandler;
 import de.vw.mib.viewmanager.internal.ViewHandler;
 import de.vw.mib.widgets.AbstractList;
+import de.vw.mib.widgets.Button;
 import de.vw.mib.widgets.ListItem;
 import de.vw.mib.widgets.StaticImage;
 import de.vw.mib.widgets.TextArea;
 import de.vw.mib.widgets.WidgetList;
 import de.vw.mib.widgets.controller.DefaultListItemController;
+import de.vw.mib.widgets.controller.DefaultPushButtonController;
+import de.vw.mib.widgets.event.OutEventAdapter;
 import de.vw.mib.widgets.interfaces.WidgetCloneFactory;
 import de.vw.mib.widgets.interfaces.WidgetCloneable;
 import de.vw.mib.widgets.list.ListItemTransfer;
@@ -21,8 +26,10 @@ import de.vw.mib.widgets.models.ContainerModel;
 import de.vw.mib.widgets.models.ListItemModel;
 import de.vw.mib.widgets.models.ViewModel;
 import de.vw.mib.widgets.models.WidgetModel;
+import de.vw.mib.widgets.params.ButtonParams;
 import de.vw.mib.widgets.params.ListItemParams;
 import de.vw.mib.widgets.params.TextAreaParams;
+import de.vw.mib.widgets.ui.ButtonUI;
 import de.vw.mib.widgets.ui.ListItemUI;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -35,12 +42,13 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * factory tiles keep their place on the screen; some get another width where that does not show, see install().
  */
 final class HomePage {
+    static final int HEIGHT=470;
     private static final String LIST="WidgetList";
     private static final String[] SLOTS={"ScreenAreaTileS1","ScreenAreaTileS2","ScreenAreaTileS3","ScreenAreaTileS4","ScreenAreaTileS5","ScreenAreaTileS6"};
     /** Where a tile picture starts in its place, as for the factory tiles; the slanted edges of two neighbours share the space between. */
     private static final int[] SHIFT={-30,-30,-29};
     /** TILES is the number on one page, PLACES on all HMI+ pages together. */
-    private static final int TILES=HomePageSettings.PER_PAGE,PLACES=HomePageSettings.PLACES,SCREEN=1280,HEIGHT=470,CONTENT=400,TITLE_END=58;
+    private static final int TILES=HomePageSettings.PER_PAGE,PLACES=HomePageSettings.PLACES,SCREEN=1280,CONTENT=400,TITLE_END=58;
     /** Events of the home screen for the list. The factory has two pages, so for it these are "show page 2" and "show page 1". */
     private static final int NEXT_PAGE=2100000012,PREVIOUS_PAGE=2100000013;
     private static final AtomicBoolean pending=new AtomicBoolean();
@@ -74,6 +82,9 @@ final class HomePage {
         final Page page;final int place;
         ThemePanel panel;
         HomeTileBackground background;
+        HomeDials dials;
+        /** The parts of a photo tile that can be tapped: the photo before, stop or go on, and the next one. */
+        final Button[] zones=new Button[TILES];
         private final ShiftCue cue=new ShiftCue();
         Tile(Page page,int place){this.page=page;this.place=place;}
         @Override public void init(ViewModel view){page.hook();super.init(view);}
@@ -82,6 +93,8 @@ final class HomePage {
             boolean last=place/TILES>=(chosen.length-1)/TILES;
             if(place>=chosen.length){ // The end of the last page: only the background.
                 if(panel.active())panel.hideAll();
+                dials.hide();
+                for(Button zone:zones)if(zone.is_visible())zone.set_visible(false);
                 background.show(HomeTileBackground.chosen(-1),last);
                 return;
             }
@@ -90,11 +103,30 @@ final class HomePage {
             panel.data.showScale=TileThemeSettings.showValues();
             panel.data.showMax=TileThemeSettings.showMinMax();
             HomeValues.fill(tile,panel.data,panel.state,cue);
+            boolean photos=tile==HomePageSettings.PHOTOS;
+            for(Button zone:zones)if(zone.is_visible()!=photos)zone.set_visible(photos);
+            if(photos||tile==HomePageSettings.SCOPE){
+                dials.hide();
+                panel.palette.set(HomePageSettings.colorAt(own),false);
+                int display=TILES+place%TILES;
+                if(!photos||!background.showPhoto(last))background.show(HomeTileBackground.chosen(own),last);
+                if(photos){
+                    String message=HomePhotos.message();
+                    int symbol=HomePhotos.symbol();
+                    panel.refresh(HomeTileBackground.WIDTH,HEIGHT,ThemeData.mix(symbol,message),scene->HomeDials.photo(scene,display,message,symbol));
+                }else panel.refresh(HomeTileBackground.WIDTH,HEIGHT,HomeScope.at(own).revision()*31+own,scene->HomeScope.at(own).draw(scene,own,display,panel.palette));
+                return;
+            }
             int stage=tile==HomePageSettings.SHIFT?panel.data.stage:0;
             background.show(stage==0?HomeTileBackground.chosen(own):stage==1?HomeTileBackground.YELLOW:
                 cue.redBright(System.nanoTime())?HomeTileBackground.RED:HomeTileBackground.DARK_RED,last);
-            panel.palette.set(HomePageSettings.barColorAt(own),false);
-            panel.refresh(true,CONTENT,HEIGHT,TITLE_END,0f,0f,0f,false);
+            panel.palette.set(HomePageSettings.colorAt(own),false);
+            int style=HomePageSettings.at(HomePageSettings.STYLE,own);
+            if(style==HomePageSettings.BAR){
+                dials.hide();
+                if(HomePageSettings.launch(tile))panel.data.cell(0).maxText+=" km/h";
+                panel.refresh(true,CONTENT,HEIGHT,TITLE_END,0f,0f,0f,false);
+            }else dials.draw(panel,style==HomePageSettings.DIAL,HomePageSettings.faceAt(own),TileThemeSettings.ticks(),HomeTileBackground.WIDTH,HEIGHT);
         }
     }
 
@@ -134,16 +166,35 @@ final class HomePage {
             tile.setUI(new ListItemUI());
             tile.setController(new DefaultListItemController());
             List<WidgetModel> widgets=new ArrayList<WidgetModel>();
+            tile.dials=new HomeDials(TILES+column,widgets);
             tile.panel=ThemePanel.create(VehicleReadings.RSI_POWER,CONTENT,Math.round(ThemeFit.ORIGIN[TILES+column]),label(),TILES+column,widgets);
             for(WidgetModel widget:widgets)widget.set_x(widget.get_x()+shift[column]);
             StaticImage picture=back[column]==null?null:ClusterPixelControl.image("HMIPlusHome_Back",back[column],Color.WHITE,art[column],0,artWidth[column],HEIGHT);
             tile.background=new HomeTileBackground(picture,TILES+column,shift[column],HEIGHT);
             widgets.add(0,tile.background.widget);
+            widgets.add(0,tile.background.picture);
             if(picture!=null)widgets.add(0,picture);
+            int left=Math.round(HomeTileBackground.visibleLeft(TILES+column,0))+shift[column],part=(Math.round(HomeTileBackground.visibleRight(TILES+column,HEIGHT))+shift[column]-left)/TILES;
+            for(int i=0;i<TILES;i++)widgets.add(tile.zones[i]=zone(left+i*part,part,i-1));
             tile.setChildren(widgets.toArray(new WidgetModel[0]));
             tile.draw();
             tiles.add(tile);
             return tile;
+        }
+        private static Button zone(int x,int width,int direction){
+            ButtonParams p=new ButtonParams();
+            p.x=x;p.width=width;p.height=HEIGHT;p.layoutable=false;p.visible=false;p.interactive=true;p.activated=true;p.eventSender="HMIPlusHome_Photo";
+            Button button=new Button();
+            button.init(p,"HMIPlusHome_Photo",0);
+            // A button without a picture takes no taps, so it has its own drawing, of nothing.
+            button.setUI(new ButtonUI(){
+                @Override public void paint(Graphics3D graphics,ViewModel view,WidgetModel widget,Rectangle clip,Rectangle bounds,boolean debug,float alpha,int effect){}
+            });
+            button.setController(new DefaultPushButtonController());
+            button.getController().addOutEventListener(new OutEventAdapter(){
+                @Override public void outHMIEventFired(String event){if("released".equals(event)&&button.is_visible())HomePhotos.tap(direction);}
+            });
+            return button;
         }
         private static TextArea label(){
             TextAreaParams p=new TextAreaParams();
@@ -245,7 +296,7 @@ final class HomePage {
             refresh();
         }
         public void deactivate(){
-            if(shown==this)shown=null;
+            if(shown==this){shown=null;HomePhotos.visible(false);}
             visible=false;
             factory.deactivate();
         }
@@ -270,6 +321,12 @@ final class HomePage {
             try{
                 page.follow();
                 visible=page.visible();
+                boolean photos=false;
+                if(visible)for(Tile tile:page.tiles){
+                    int[] places=HomePageSettings.shown();
+                    photos|=tile.place<places.length&&HomePageSettings.tileAt(places[tile.place])==HomePageSettings.PHOTOS&&page.near(tile);
+                }
+                HomePhotos.visible(photos);
                 if(visible)for(Tile tile:new ArrayList<Tile>(page.tiles))if(page.near(tile))tile.draw();
             }catch(RuntimeException|LinkageError failure){fail(failure);}
         }
@@ -278,7 +335,7 @@ final class HomePage {
             System.err.println("[HOME PAGE] Off: "+failure);
             StackTraceElement[] at=failure.getStackTrace();
             for(int i=0;i<at.length&&i<6;i++)System.err.println("[HOME PAGE]   "+at[i]);
-            try{if(page!=null)for(Tile tile:page.tiles)tile.panel.hideAll();}catch(RuntimeException|LinkageError ignored){}
+            try{if(page!=null)for(Tile tile:page.tiles){tile.panel.hideAll();tile.dials.hide();}}catch(RuntimeException|LinkageError ignored){}
         }
     }
 

@@ -45,7 +45,7 @@ def main():
         for profile, dump in dumps:
             step = work / profile.software
             receiver = build_receiver(dump, args.zig, step / 'receiver')
-            modules = build_modules(dump, step / 'hmi')
+            modules = build_modules(dump, step / 'hmi', args.base)
             out = args.out if dump == dumps[-1][1] else step / 'package'
             add_firmware(profile, prepare_mu0889.RELEASE, base, digest, dump, receiver, None, out, modules)
             base = next(out.glob('*.zip'))

@@ -14,7 +14,7 @@ final class ClusterPixelControl {
     final TextAreaModel caption,value;final Runnable changed;
     private final boolean shift;
     boolean syncing;int pending=-1;
-    static boolean owns(int kind){return kind>=102&&kind<=107||kind==109||kind==110||ShiftRpmSettings.owns(kind)||CarplaySettings.ownsInset(kind);}
+    static boolean owns(int kind){return kind>=102&&kind<=107||kind==109||kind==110||kind==AndroidAutoAreaSettings.DPI||ShiftRpmSettings.owns(kind)||CarplaySettings.ownsInset(kind);}
     ClusterPixelControl(ListItem row,int kind,WidgetModel option,ViewModel view,Runnable changed){
         this.row=row;this.kind=kind;this.changed=changed;shift=ShiftRpmSettings.owns(kind);
         WidgetModel old=NativeSettingsWidgets.find(row,"DropDownButton");

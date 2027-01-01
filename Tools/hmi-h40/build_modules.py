@@ -86,7 +86,18 @@ def package(path, main_sha, identity, entry, requires, classes, resources=()):
     return overrides
 
 
-def build(dump, out):
+def pictures(runtime, work, classpath):
+    """Icons, and with the tile runtime of an HMI+ package also dial faces and tile pictures in the sizes of this home screen."""
+    (work / 'pictures').mkdir()
+    if runtime:
+        (work / 'tile-runtime.jar').write_bytes(runtime)
+    run('javac', '-nowarn', '-cp', classpath, '-d', work / 'picture-tool', HERE / 'tools/HomePictureFiles.java')
+    run('java', '-Djava.awt.headless=true', '-cp', os.pathsep.join([str(work / 'picture-tool'), classpath]),
+        'moi3.performance.HomePictureFiles', work / 'pictures', *([work / 'tile-runtime.jar'] if runtime else []))
+    return [('moi3/performance/home/' + path.name, path.read_bytes()) for path in (work / 'pictures').glob('*.png')]
+
+
+def build(dump, out, package_zip=None):
     found = {name: dump / f'vw/hmi/jar/MIBHMI-STD-{name}-bin.jar' for name in MAIN_JARS}
     firmware = next((name for name, path in found.items() if path.is_file()), None)
     if firmware is None or sha(found[firmware]) != MAIN_JARS[firmware]:
@@ -131,6 +142,11 @@ def build(dump, out):
                   for path in themes.rglob('*.properties')]
         texts.append(('moi3/performance/themes/index.txt', b''.join(
             f'{path.name}\t{THEMES[path.name]}\n'.encode('ascii') for path in sorted(themes.iterdir()))))
+        runtime = None
+        if package_zip:
+            with zipfile.ZipFile(package_zip) as archive:
+                runtime = archive.read('HMI+/system/hmi/modules/tile-runtime.jar')
+        texts += pictures(runtime, work, os.pathsep.join(map(str, [classes, main, *libraries])))
         data = {'hmi-settings': texts}
         staged = work / 'hmi'
         (staged / 'modules').mkdir(parents=True)
@@ -161,5 +177,6 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--dump', required=True, type=Path, help='Stock MU0870 or MU0889 dump root')
     parser.add_argument('--out', required=True, type=Path)
+    parser.add_argument('--package', type=Path, help='HMI+ USB package with the dial faces and tile pictures; without it there are only the icons')
     options = parser.parse_args()
-    print(build(options.dump, options.out))
+    print(build(options.dump, options.out, options.package))

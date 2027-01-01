@@ -207,7 +207,8 @@ final class ThemeBars {
     private static void altitude(ThemeScene scene, ThemeData data, ThemePalette palette, ThemeData.Words words, int width) {
         ThemeData.Cell cell = data.cell(0);
         float right = width - L;
-        // Altitude has no scale, so there is only the figure and its unit (the same as in Ring).
+        // Altitude has no scale, so there is only the figure and its unit (the same as in Ring), and its name where a tile has no title.
+        if (!cell.tag.isEmpty()) scene.text(cell.tag, L, 168f, 24f, ThemeScene.LEFT, ThemePalette.CAPTION);
         scene.numberUnit(cell.text, cell.unit, right, 300f, figure(cell, 132f, right - L), 34f, ThemeScene.RIGHT, cell.present() ? ThemePalette.TEXT : ThemePalette.CAPTION, ThemePalette.CAPTION);
     }
 

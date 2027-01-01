@@ -14,8 +14,9 @@ final class DialStyles {
     /** Changes whenever the saved theme or options change. */
     static long revision(){return TileThemeSettings.revision();}
 
-    static void refreshAmbientColor(){
-        if(TileThemeSettings.needle()!=TileThemeSettings.AMBIENT_NEEDLE){
+    static void refreshAmbientColor(){refreshAmbientColor(TileThemeSettings.needle()==TileThemeSettings.AMBIENT_NEEDLE);}
+    static void refreshAmbientColor(boolean wanted){
+        if(!wanted){
             AmbientContourColor.stop();
             contourRgb=-1;
             return;

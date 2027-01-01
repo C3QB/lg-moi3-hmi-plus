@@ -181,6 +181,7 @@ final class ThemeRing {
         scene.numberUnit(cell.text, cell.unit, cx, cy + 20f * k,
             faceFigure(cell.text, cell.unit, unit, (inset ? 70f : 100f) * k, inner, k), unit,
             ThemeScene.CENTER, ThemeKit.figureColor(cell), FACE_UNIT);
+        if (!cell.tag.isEmpty()) scene.text(cell.tag, cx, cy + 65f * k, faceFit(cell.tag, 22f * k, 165f * k, k), ThemeScene.CENTER, FACE_UNIT);
     }
 
     /** Steering, yaw and road-wheel angle retain their signed axis and direction. */
@@ -536,7 +537,7 @@ final class ThemeRing {
         compass(scene, data, palette, width / 2f, CY, 1f);
     }
 
-    private static void compass(ThemeScene scene, ThemeData data, ThemePalette palette, float cx, float cy, float k) {
+    static void compass(ThemeScene scene, ThemeData data, ThemePalette palette, float cx, float cy, float k) {
         boolean has = Double.isFinite(data.heading);
         float turn = has ? (float) -data.heading : 0f, r = RADIUS * k;
         scene.arc(cx, cy, r - 3f * k, r + 3f * k, 0f, 360f, ThemePalette.TRACK);

@@ -10,6 +10,7 @@ import de.vw.mib.widgets.models.WidgetModel;
 import de.vw.mib.widgets.params.TextAreaParams;
 import de.vw.mib.widgets.ui.TextAreaUI;
 import java.util.List;
+import java.util.function.Consumer;
 import moi3.i18n.HmiLanguage;
 
 /**
@@ -188,6 +189,24 @@ final class ThemePanel {
             ThemeFit.compute(w, h, top, display, bars, data.layout, pageDots, fit);
             scene.transform(fit[0], fit[1], fit[2], fit[3]);
         }
+        return publish(w, h, signature);
+    }
+
+    /** Same with a drawing that knows its own place in the tile, so nothing is fitted. look is what it depends on besides the data. */
+    boolean refresh(int width, int height, long look, Consumer<ThemeScene> drawing) {
+        if (ui.failed()) throw new IllegalStateException("canvas failed");
+        long signature = ThemeData.mix(ThemeData.mix(data.signature(), HmiLanguage.revision()), palette.accent);
+        signature = ThemeData.mix(ThemeData.mix(signature, 0x4C4F4F4BL), look);
+        if (built && signature == lastSignature) return false;
+        if (canvas.get_width() != width) canvas.set_width(width);
+        if (canvas.get_height() != height) canvas.set_height(height);
+        scene.reset();
+        scene.roles(palette);
+        drawing.accept(scene);
+        return publish(width, height, signature);
+    }
+
+    private boolean publish(int w, int h, long signature) {
         if (!scene.finite() || !scene.within(w, h, 40f)) throw new IllegalStateException("themed layout " + data.layout + " is not usable");
         boolean changed = ui.publish(scene);
         if (changed) canvas.repaint();

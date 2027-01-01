@@ -36,7 +36,9 @@ final class CarReadings implements DSICarVehicleStatesListener,DSIServiceStateLi
     private SemiStaticVehicleData limits;
     private double voltage=Double.NaN;
     private int oilLevel=-1;
-    private boolean sawPressure,sawRelative,sawPower,sawTorque,sawAcceleration;
+    private boolean sawPressure,sawRelative,sawPower,sawTorque,sawAcceleration,sawSteering;
+    private boolean reverse;
+    private long receivedAt;
     private String loggedOptions;
     private boolean logged;
 
@@ -116,6 +118,7 @@ final class CarReadings implements DSICarVehicleStatesListener,DSIServiceStateLi
         double next=oil!=0&&oil>-50&&oil<200||oil==0&&middle!=null&&there(middle.gearboxOilTemperature)?oil:Double.NaN;
         if(Double.isNaN(gearboxOil)&&!Double.isNaN(next))System.err.println("[HOME PAGE] Gearbox oil "+oil+" C");
         gearboxOil=next;
+        reverse=valid==DSIListener.ATTRVALIDFLAG_VALID&&value!=null&&value.automaticGearShiftTransMode==DSICarVehicleStates.GEARTRANSMISSIONMODE_POSITION_R;
         voltage=valid==DSIListener.ATTRVALIDFLAG_VALID&&value!=null&&value.batteryVoltage>4&&value.batteryVoltage<20?value.batteryVoltage:Double.NaN;
     }
     /** The factory shows the oil level in eight steps, on cars that measure it. */
@@ -129,7 +132,9 @@ final class CarReadings implements DSICarVehicleStatesListener,DSIServiceStateLi
     public synchronized void updateDynamicVehicleInfoHighFrequent(DynamicVehicleInfoHighFrequent value,int valid){
         now=valid==DSIListener.ATTRVALIDFLAG_VALID?value:null;
         if(value==null)return;
+        receivedAt=System.nanoTime()/1000000;
         if(now!=null){
+            sawSteering|=value.wheelAngle!=0;
             sawPressure|=value.absChargingAirPressure>0.3f;
             sawRelative|=value.relChargingAirPressure>0;
             sawPower|=value.currentOutputPower>0;
@@ -171,6 +176,15 @@ final class CarReadings implements DSICarVehicleStatesListener,DSIServiceStateLi
     private CarBCSpeed speedSource(){return now==null?null:known(now.realVehicleSpeed)?now.realVehicleSpeed:known(now.vehicleSpeed)?now.vehicleSpeed:null;}
     synchronized double speed(){CarBCSpeed speed=speedSource();return speed==null?Double.NaN:speed.speedValue;}
     synchronized boolean milesPerHour(){CarBCSpeed speed=speedSource();return speed!=null&&speed.speedUnit==CarConstants.SPEEDUNIT_MPH;}
+    synchronized double kilometresPerHour(){return milesPerHour()?speed()*1.609344:speed();}
+    /** When the car sent the values, in milliseconds. */
+    synchronized long receivedAt(){return receivedAt;}
+    /** Only known for an automatic gearbox. */
+    synchronized boolean reverse(){return reverse;}
+    /** Degrees of the steering wheel; right is positive. The car sends left as positive. */
+    synchronized double steering(){return now!=null&&(sawSteering||options!=null&&there(options.wheelAngle))&&Math.abs(now.wheelAngle)<=900?0-now.wheelAngle:Double.NaN;}
+    /** Degrees per second, as the car sends it. */
+    synchronized double yaw(){return now!=null&&options!=null&&there(options.yawRate)&&Math.abs(now.yawRate)<=200?now.yawRate:Double.NaN;}
     synchronized double accelerator(){return now!=null&&options!=null&&there(options.acceleratorPosition)&&now.acceleratorPosition>=0&&now.acceleratorPosition<=100?now.acceleratorPosition:Double.NaN;}
     synchronized double brake(){return now!=null&&options!=null&&there(options.brakePressure)&&now.brakePressure>=0&&now.brakePressure<400?now.brakePressure:Double.NaN;}
     synchronized double voltage(){return voltage;}

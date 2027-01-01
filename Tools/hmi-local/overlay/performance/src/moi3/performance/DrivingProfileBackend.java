@@ -37,7 +37,7 @@ final class DrivingProfileBackend implements DrivingProfileMemory.Vehicle {
     private long sequence,failures;
     private CharismaViewOptions options;
     private final DSICarDrivingCharacteristicsListener drivingListener=new DSICarDrivingCharacteristicsListener(){
-        public void updateCharismaActiveProfile(int value,int valid){synchronized(DrivingProfileBackend.this){profile=value;profileValid=valid==DSIListener.ATTRVALIDFLAG_VALID;sequence++;}}
+        public void updateCharismaActiveProfile(int value,int valid){if(HmiGeneration.H40)factoryActive(value,valid);synchronized(DrivingProfileBackend.this){profile=value;profileValid=valid==DSIListener.ATTRVALIDFLAG_VALID;sequence++;}}
         public void updateCharismaViewOptions(CharismaViewOptions value,int valid){synchronized(DrivingProfileBackend.this){options=value;optionsValid=valid==DSIListener.ATTRVALIDFLAG_VALID&&value!=null;}}
         public void asyncException(int code,String message,int request){synchronized(DrivingProfileBackend.this){failures++;profileValid=false;}}
     };

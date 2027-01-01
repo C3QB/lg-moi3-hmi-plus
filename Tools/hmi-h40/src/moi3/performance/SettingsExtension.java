@@ -9,6 +9,8 @@ public final class SettingsExtension {
         StartStopSettings.tick();
         HmiLanguage.tick();
         TileSettingsPanel.tick();
+        DialStyles.refreshAmbientColor(HomePageSettings.showsColor(TileThemeSettings.AMBIENT_NEEDLE));
+        HomeShortcut.tick();
         HomePage.tick();
     }
 }

@@ -12,8 +12,9 @@ What HMI+ has on the newer firmware and MU0889 (H40.272.324) does not have yet. 
 - [ ] Arrival time and remaining distance in the cockpit.
 - [ ] Welcome and goodbye sounds
 - [ ] Hide factory navigation overlays, from [PR #117](https://github.com/jilleb/lg-moi3-hmi-plus/pull/117).
-- [ ] **More tiles for the extra home screen pages:** off-road, car status, clock, visualizer, launch timer, Signal Scope and Picture Frame.
-- [ ] Round dials with dial faces and tick density, background pictures, and the Ambient and Drive profile colours.
+- [ ] **More tiles for the extra home screen pages:** car status and the audio visualizer
+- [ ] Try the launch timer and photos from a USB stick in a car.
+- [ ] Try the Ambient and Drive profile colours of the tiles in a car.
 - [ ] **Turn information in the navigation tile.** `NavTileGuidance` uses the newer Home tile, so H40 needs its own version.
 - [ ] **Start screen and custom skins.** Not looked into yet.
 ## Not planned
