@@ -136,8 +136,15 @@ def assemble(archive, dump, reference, update, release, patches, modules=None):
     }
     changes.update(('HMI+/' + native_folder + name, data) for name, data in native.items())
     package['supported_software'].append(software)
-    package['supported_firmware'].append(firmware)
+    if firmware not in package['supported_firmware']:
+        package['supported_firmware'].append(firmware)
     variant = {'stock': update.stock_hmi, 'native_variant': software}
+    other = package['hmi_variants'].get(firmware)
+    if other is not None:  # Another software version with the same HMI
+        if other['stock'] != update.stock_hmi:
+            raise ValueError(f'MU{software} has another HMI with the version {firmware}')
+        # Installers from before this only know native_variant, so the version that they can have stays there: build it last.
+        variant['more_native_variants'] = [*other.get('more_native_variants', []), other['native_variant']]
     if update.optional_audio:
         variant['optional_audio'] = True
     if update.screen:

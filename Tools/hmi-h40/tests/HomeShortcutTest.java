@@ -161,7 +161,11 @@ public final class HomeShortcutTest {
         check(current.offered.size() == 1 && current.offered.get(0).getCioIntentName().equals("HMIPlus"), "the + button offers HMI+ once");
         check(current.place() < 0 && current.bar.size() > 2, "the bar does not change by itself: " + names());
         for (CioIntent button : current.dictionary.getCioIntents("MenuAction")) if (button.getCioIntentName().equals("HMIPlus")) {
-            String icon = ((de.vw.mib.properties.values.ResourceDescriptor) ((de.vw.mib.cio.framework.ScriptWidgetCioService) current.accessor).getResourceLocator(button.getCioIntentId())).getUri();
+            // The address as the button widget of the factory asks for it.
+            org.dsi.ifc.global.ResourceLocator asked = de.vw.mib.widgets.image.ResourceUtil.appendImageInfoAsQueryParams(
+                ((de.vw.mib.cio.framework.ScriptWidgetCioService) current.accessor).getResourceLocator(button.getCioIntentId()), 162, 104, true);
+            String icon = ((de.vw.mib.properties.values.ResourceDescriptor) asked).getUri();
+            check(icon.contains("?width="), "asked for " + icon);
             ImageSPI loader = de.vw.mib.graphics.image.internal.ServiceManager.imageSPI;
             NativeImageHeader header = loader.getImageHeaderFromURI(icon);
             NativeImage picture = loader.loadImageFromURI(icon, 1, null);

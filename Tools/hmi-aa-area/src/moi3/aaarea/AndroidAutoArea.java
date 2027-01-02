@@ -14,13 +14,13 @@ import java.nio.file.StandardCopyOption;
  * 1264x595 at 8,45. The factory leaves the difference black.
  *
  * Two places must agree, or touches land beside the picture: the size announced to the phone (skin datapool) and the
- * canvas that shows the video (ANDROIDAUTO_MAIN). The announced density is 165 dpi with the larger area and 203 with the
- * factory one, or the value that the driver chose. Each hook replaces only the exact factory value, so a skin with another
+ * canvas that shows the video (ANDROIDAUTO_MAIN). The announced density stays 203 dpi as in the
+ * factory, unless the driver chose another one. Each hook replaces only the exact factory value, so a skin with another
  * layout keeps its own. The preferences are read once per start.
  */
 public final class AndroidAutoArea {
     static final int STOCK_HEIGHT=595,STOCK_Y=45,HEIGHT=626,Y=14;
-    static final int STOCK_DPI=203,DPI=165,MIN_DPI=120,MAX_DPI=240;
+    static final int STOCK_DPI=203,MIN_DPI=120,MAX_DPI=240;
     private static final boolean ACTIVE=!off();
     private static boolean desired=ACTIVE,announced;
     /** The choice of the driver, or 0. */
@@ -67,7 +67,7 @@ public final class AndroidAutoArea {
         desired=value;
     }
     /** The density for the next HMI start. */
-    public static synchronized int dpi() {return chosen!=0?chosen:desired?DPI:STOCK_DPI;}
+    public static synchronized int dpi() {return chosen!=0?chosen:STOCK_DPI;}
     public static synchronized void setDpi(int value)throws IOException {
         if(value<MIN_DPI||value>MAX_DPI)throw new IOException("density "+value);
         write(dpiFile(),value+"\n");

@@ -1,4 +1,4 @@
-"""Install the MU0889, MU0870 or combined package with the real engine on a copy of the stock files, boot it, change it and remove it.
+"""Install a package with MU0870, MU0888 or MU0889 with the real engine on a copy of the stock files, boot it, change it and remove it.
 
 MOI3_DUMP_0889 is the stock dump of that firmware and HMIPLUS_0889 the ZIP from build_mu0889.py. Needs a JDK for the module
 validation that the engine runs on the unit. SMACK, systemd and mounts are stand-ins.

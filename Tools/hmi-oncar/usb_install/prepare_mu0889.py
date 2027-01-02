@@ -1,9 +1,9 @@
 """The MU0889 firmware profile (H40 HMI) for the shared HMI+ USB builder. Build it with build_mu0889.py."""
 
-from mu0889_native import STOCK_NATIVE, carplay_changes, native_payload
+from mu0889_native import APP, STOCK_NATIVE, carplay_changes, native_payload
 from prepare_firmware_update import FirmwareUpdate
 
-RELEASE = '20270101-v131-h40'  # Also of MU0870
+RELEASE = '20270102-v131-h40'  # Also of MU0870 and MU0888
 SOFTWARE = '0889'
 FIRMWARE = 'H40.272.324'
 STOCK_HMI = {
@@ -18,7 +18,7 @@ FEATURES = ('MU0889 (H40.272.324) has no SEAT tile home screen. It gets the Andr
 PROFILE = FirmwareUpdate(
     software=SOFTWARE, firmware=FIRMWARE, stock_hmi=STOCK_HMI, stock_skins={},
     native_stock=STOCK_NATIVE, native_payload=native_payload,
-    guide=(NEWEST, NEWEST + FEATURES), carplay_changes=carplay_changes, minimum_sequence=2027010124,
+    guide=(NEWEST, NEWEST + FEATURES), carplay_changes=carplay_changes, minimum_sequence=2027010210,
     title='HMI+ 1.3 MU0889 partial port (experimental)',
     notes=('- Add MU0889 (H40.272.324): Android Auto cluster map and HMI+ settings. Only for the 9.2 inch screen.\n'
            '- Add full-screen Android Auto for the 1280x640 display of MU0889, with a switch and a DPI setting in Android Auto settings.\n'

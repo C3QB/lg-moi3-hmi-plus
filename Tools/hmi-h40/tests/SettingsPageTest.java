@@ -554,10 +554,10 @@ public final class SettingsPageTest {
         String dpi = text(row(screen, 137));
         press(screen, 137, "PixelPlus");
         press(screen, 137, "PixelPlus");
-        check(dpi.contains("165 dpi") && read(density).equals("175\n"), "Android Auto DPI: " + dpi + " to " + text(row(screen, 137)));
+        check(dpi.contains("203 dpi") && read(density).equals("210\n"), "Android Auto DPI: " + dpi + " to " + text(row(screen, 137)));
         press(screen, 137, "PixelMinus");
         press(screen, 137, "PixelMinus");
-        check(read(density).equals("165\n"), "Android Auto DPI back to 165");
+        check(read(density).equals("203\n"), "Android Auto DPI back to 203");
         check(text(row(screen, 122)).contains("30 fps"), "frame rate: 30 fps at first (" + text(row(screen, 122)) + ")");
         choose(screen, 122, 1);
         second();

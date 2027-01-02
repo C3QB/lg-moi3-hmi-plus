@@ -606,10 +606,12 @@ class Device(object):
             selected = matching[0] if matching else None
             native_enabled = selected is not None
         hmi_variant = package.get('hmi_variants', {}).get(version)
+        # Two software versions can have the same HMI, such as MU0888 and MU0889. The Android Auto files tell them apart.
+        natives = [hmi_variant['native_variant']] + hmi_variant.get('more_native_variants', []) if hmi_variant else []
         version_specific_native = selected is not None and selected not in ('1988', '1989')
         if hmi_variant is not None:
             supported = (platform == hmi_variant['stock'] and
-                         selected == hmi_variant['native_variant'])
+                         selected in natives)
             native_enabled = supported
         elif version_specific_native:
             native_enabled = False

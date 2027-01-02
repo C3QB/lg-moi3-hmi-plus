@@ -32,6 +32,10 @@ final class HomeDials {
             widgets.add(faces[i]);
         }
     }
+    /** The part of the diameter that is free inside the rim of a face, as a radius. Two faces have a wide rim. */
+    private static float inside(DialFace face){
+        return !face.replacesOuterRim()?.45f:face==DialFace.MIB2P?.397f:face==DialFace.VW_2?.39f:.415f;
+    }
     void hide(){for(StaticImage face:faces)if(face.is_visible())face.set_visible(false);}
 
     void draw(ThemePanel panel,boolean pointer,DialFace face,int ticks,int width,int height){
@@ -100,22 +104,23 @@ final class HomeDials {
             clock(scene,data,palette,face,x[0],y[0],size[0]);
             return;
         }
+        float instrument=size[0]*(face.replacesOuterRim()?inside(face)/.415f:1f);
         if(data.layout==ThemeData.COMPASS){
             background(scene,face,x[0],y[0],size[0]);
             scene.layerBreak();
-            ThemeRing.compass(scene,data,palette,x[0],y[0],size[0]*COMPASS);
+            ThemeRing.compass(scene,data,palette,x[0],y[0],instrument*COMPASS);
             return;
         }
         if(data.layout==ThemeData.LAUNCH){ // Below the dial it says which launch this is, so the scale needs no numbers.
             ThemeData.Cell run=data.cell(0);
             String from=run.minText,to=run.maxText;
             run.minText=run.maxText="";
-            ThemeRing.buildInstrumentFace(scene,data,palette,face,x[0],y[0],size[0]);
+            ThemeRing.buildInstrumentFace(scene,data,palette,face,x[0],y[0],inside(face)<.41f?instrument*.93f:instrument); // Its best time is close to the rim.
             run.minText=from;run.maxText=to;
             scene.text(from+"-"+to+" km/h",x[0],y[0]+size[0]/2f+36f,26f,ThemeScene.CENTER,ThemePalette.CAPTION);
             return;
         }
-        if(instrument(data)){ThemeRing.buildInstrumentFace(scene,data,palette,face,x[0],y[0],size[0]);return;}
+        if(instrument(data)){ThemeRing.buildInstrumentFace(scene,data,palette,face,x[0],y[0],instrument);return;}
         for(int i=0;i<count;i++)background(scene,face,x[i],y[i],size[i]);
         scene.layerBreak();
         for(int i=0;i<count;i++)gauge(scene,data,data.cell(i),palette,pointer,face,ticks,x[i],y[i],size[i]);
@@ -128,7 +133,7 @@ final class HomeDials {
     }
     /** An analog clock with the hands of AnalogClockHands. */
     private static void clock(ThemeScene scene,ThemeData data,ThemePalette palette,DialFace face,float cx,float cy,float d){
-        float outer=d*(face.replacesOuterRim()?.415f:.45f);
+        float outer=d*inside(face);
         if(!face.replacesOuterRim())scene.arc(cx,cy,outer,outer+3f,0f,360f,ThemePalette.FAINT);
         for(int i=0;i<60;i++){
             boolean hour=i%5==0;
@@ -159,7 +164,7 @@ final class HomeDials {
     /** The force as a dot on a grid that fills the dial: the outer circle is 1.2 g, and a higher force stays at it. */
     private static void acceleration(ThemeScene scene,ThemeData data,ThemePalette palette,DialFace face,float cx,float cy,float d){
         final int grid=0xFF686872;
-        float outer=d*(face.replacesOuterRim()?.395f:.44f),dot=d*.045f;
+        float outer=d*Math.min(inside(face)-.01f,face.replacesOuterRim()?.395f:.44f),dot=d*.045f;
         scene.arc(cx,cy,outer-1.5f,outer+1.5f,0f,360f,grid);
         // Some faces have an inner circle of their own.
         if(!face.insetRim)scene.arc(cx,cy,outer/2f-1f,outer/2f+1f,0f,360f,grid);
@@ -180,7 +185,7 @@ final class HomeDials {
     }
     private static void gauge(ThemeScene scene,ThemeData data,ThemeData.Cell cell,ThemePalette palette,boolean pointer,DialFace face,int ticks,float cx,float cy,float d){
         boolean rim=face.replacesOuterRim();
-        float outer=d*(rim?.415f:.45f);
+        float outer=d*inside(face);
         int parts=parts(cell.max-cell.min,cell.signed);
         if(pointer){
             if(!rim)scene.arc(cx,cy,outer,outer+Math.max(2f,d*.011f),-135f,135f,ThemePalette.FAINT);

@@ -10,6 +10,8 @@ MU1899_SHA256 = '1e457b37747d8387be4219780377d8e199f2ef1f492f3f88c6663e066e2ad95
 MU1899_AAP_SITES = (0xf7e5c, 0xf7e88)
 MU0889_SHA256 = 'dec88e9d82fb4c9d0c593628927221a934d73fd80a0848035ead372f99389ddf'
 MU0889_AAP_SITES = (0xe2c4c, 0xe2c78)
+# The same code as MU0889 at the same addresses.
+MU0888_SHA256 = '35e83df8223f6e14873fc127e3d25315164f89014cbbb0acfc20cc55b4a0bd1b'
 
 # The stock exports and vtable symbols identify these addresses. The eight
 # hooked GOT relocations, five pthread PLT entries and DT_INIT are shared.
@@ -102,6 +104,7 @@ MU0889_ADDRESSES = {
 # Firmware whose factory addresses differ from the reference build.
 REBASED = {
     '1899': (MU1899_SHA256, MU1899_ADDRESSES, MU1899_AAP_SITES),
+    '0888': (MU0888_SHA256, MU0889_ADDRESSES, MU0889_AAP_SITES),
     '0889': (MU0889_SHA256, MU0889_ADDRESSES, MU0889_AAP_SITES),
 }
 

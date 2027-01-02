@@ -6,6 +6,7 @@ import java.awt.GradientPaint;
 import java.awt.Graphics2D;
 import java.awt.RenderingHints;
 import java.awt.geom.Path2D;
+import java.awt.geom.Rectangle2D;
 import java.awt.geom.RoundRectangle2D;
 import java.awt.image.BufferedImage;
 import java.io.File;
@@ -39,7 +40,7 @@ public final class HomePictureFiles {
         try(ZipFile runtime=new ZipFile(args[1])){
             for(DialFace face:DialFace.values()){
                 if(face==DialFace.BLANK||face.vectorFill())continue;
-                BufferedImage picture=read(runtime,IN+"dial-faces/"+face.id+".png");
+                BufferedImage picture=centered(read(runtime,IN+"dial-faces/"+face.id+".png"),face);
                 for(int size:HomeDials.SIZES)write(out,HomePictures.face(face,size),scale(picture,size));
             }
             for(int picture=1;picture<HomeTileBackground.PICTURES.length;picture++){
@@ -58,21 +59,22 @@ public final class HomePictureFiles {
         g.setRenderingHint(RenderingHints.KEY_STROKE_CONTROL,RenderingHints.VALUE_STROKE_PURE);
         g.translate(x,y);
         g.scale(size/100.,size/100.);
-        g.setPaint(new GradientPaint(0,0,new Color(0x5B6678),0,100,new Color(0x12161E)));
+        g.setPaint(new GradientPaint(0,0,new Color(0x1E2638),0,100,new Color(0x070A12)));
         g.fill(new RoundRectangle2D.Double(0,0,100,100,62,62));
-        g.setStroke(new BasicStroke(6.5f,BasicStroke.CAP_ROUND,BasicStroke.JOIN_ROUND));
+        // A thin edge, because the bar is as dark as the icon.
+        g.setStroke(new BasicStroke(1.6f));
+        g.setColor(new Color(0x46506A));
+        g.draw(new RoundRectangle2D.Double(.8,.8,98.4,98.4,61,61));
+        // The HMI+ logo of the project: wide letters, a raised plus and a line. Drawn, so that the build does not need a font.
         g.setColor(Color.WHITE);
-        // Three sliders and a plus: the settings of HMI+.
-        int[] knobs={62,36,46};
-        for(int i=0;i<3;i++){
-            int line=30+i*20,end=i==2?60:78;
-            g.setColor(Color.WHITE);
-            g.draw(path(new double[]{22,line,end,line}));
-            g.setColor(new Color(0xFF7A1A));
-            g.fill(new java.awt.geom.Ellipse2D.Double(knobs[i]-7.5,line-7.5,15,15));
-        }
-        g.draw(path(new double[]{70,70,84,70}));
-        g.draw(path(new double[]{77,63,77,77}));
+        for(double[] box:new double[][]{{9,38,6.6,26},{24,38,6.6,26},{15,48,9.5,6},{35.5,38,6.6,26},{55,38,6.6,26},{66.5,38,6.6,26}})g.fill(new Rectangle2D.Double(box[0],box[1],box[2],box[3]));
+        Path2D middle=path(new double[]{35.5,38,43,38,48.55,49.5,54.1,38,61.6,38,51.2,59,45.9,59});
+        middle.closePath();
+        g.fill(middle);
+        g.setColor(new Color(0xEE6C35));
+        g.fill(new Rectangle2D.Double(76.5,37.2,15,4.6));
+        g.fill(new Rectangle2D.Double(81.7,32,4.6,15));
+        g.fill(new Rectangle2D.Double(9,72,82.5,2.6));
         g.dispose();
     }
     private static Path2D path(double[] points){
@@ -88,6 +90,17 @@ public final class HomePictureFiles {
     }
     private static void write(File out,String name,BufferedImage picture)throws Exception {ImageIO.write(picture,"png",new File(out,name+".png"));}
     /** In halves, so no pixel of the large picture is skipped. */
+    /** Some faces are a little above the middle of their picture, and the scale and pointer are in the middle. */
+    private static BufferedImage centered(BufferedImage picture,DialFace face){
+        double up=face==DialFace.MIB2P||face==DialFace.VW_2?.009:face==DialFace.VW?.0065:0;
+        if(up==0)return picture;
+        BufferedImage result=new BufferedImage(picture.getWidth(),picture.getHeight(),BufferedImage.TYPE_INT_ARGB);
+        Graphics2D g=result.createGraphics();
+        g.setRenderingHint(RenderingHints.KEY_INTERPOLATION,RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+        g.drawImage(picture,java.awt.geom.AffineTransform.getTranslateInstance(0,up*picture.getHeight()),null);
+        g.dispose();
+        return result;
+    }
     private static BufferedImage scale(BufferedImage picture,int size){
         while(picture.getWidth()>size*2)picture=draw(picture,picture.getWidth()/2);
         BufferedImage result=draw(picture,size),plain=new BufferedImage(size,size,BufferedImage.TYPE_INT_ARGB);

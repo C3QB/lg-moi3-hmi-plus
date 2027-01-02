@@ -57,7 +57,9 @@ final class HomePictures implements InvocationHandler {
         String address=args==null||args.length==0?null:args[0] instanceof ResourceLocator?((ResourceLocator)args[0]).url:args[0] instanceof String?(String)args[0]:
             args.length>1&&args[1] instanceof String?(String)args[1]:null;
         if(address!=null&&address.startsWith(PREFIX)){
-            UsbPictureSource.Bitmap picture=read(address.substring(PREFIX.length()));
+            // The buttons in the menu and the bar ask with the size behind it: ?width=...
+            int end=address.indexOf('?');
+            UsbPictureSource.Bitmap picture=read(address.substring(PREFIX.length(),end<0?address.length():end));
             switch(method.getName()){
                 case "getImageHeaderFromURI":case "getImageHeaderFromResource":
                     return new NativeImageHeader(4,picture.width,picture.height,32,picture.rgba.length,false,false);
