@@ -1,4 +1,4 @@
-"""Install a package with MU0870, MU0888 or MU0889 with the real engine on a copy of the stock files, boot it, change it and remove it.
+"""Install a package with MU0841, MU0870, MU0888 or MU0889 with the real engine on a copy of the stock files, boot it, change it and remove it.
 
 MOI3_DUMP_0889 is the stock dump of that firmware and HMIPLUS_0889 the ZIP from build_mu0889.py. Needs a JDK for the module
 validation that the engine runs on the unit. SMACK, systemd and mounts are stand-ins.
@@ -18,13 +18,14 @@ import zipfile
 USB_INSTALL = Path(__file__).resolve().parents[1] / 'usb_install'
 sys.path.insert(0, str(USB_INSTALL))
 import engine  # noqa: E402
-from mu0889_native import WARM_START  # noqa: E402
+from mu0889_native import NO_REPAIR, WARM_START  # noqa: E402
 from patch_navigation_startup import patch as patch_startup  # noqa: E402
 
 DUMP = Path(os.environ.get('MOI3_DUMP_0889', '/dump0889'))
 PACKAGE = Path(os.environ.get('HMIPLUS_0889', '/HMIPlus-0889.zip'))
 FIRMWARE = next((path.name[len('MIBHMI-STD-'):-len('-bin.jar')] for path in (DUMP / 'vw/hmi/jar').glob('MIBHMI-STD-*-bin.jar')), '')
 APP = 'lge/app_rw/smartlink/androidauto/androidauto'
+REPAIR = FIRMWARE != 'H40.272.254'  # MU0841 keeps the factory program
 LIBRARY = 'lge/app_rw/lib64/libreceiver-lib.so'
 STOCK_FILES = ('vw/hmi/runHMI.sh', 'vw/hmi/Resources/skin2/viewhandler.jar', 'lib/systemd/system/vw-hmi.service', APP, LIBRARY)
 HOOK = '#!/bin/sh\n# stand-in for the factory script\n/vw/hmi/runHMI.sh\n'
@@ -126,8 +127,10 @@ class InstallTest(unittest.TestCase):
                          ['aa-area.jar', 'hmi-i18n.jar', 'hmi-settings.jar'])
         self.assertIn('ACCEPTED aa-area', self.report)
         self.assertIn('[ONCAR SELFTEST]', self.report)
-        self.assertEqual((release / 'cluster/androidauto-nav-startup').read_bytes(), patch_startup((DUMP / APP).read_bytes()))
+        self.assertEqual((release / 'cluster/androidauto-nav-startup').read_bytes(),
+                         patch_startup((DUMP / APP).read_bytes()) if REPAIR else NO_REPAIR)
         boot = (release / 'cluster/boot-runtime.sh').read_text()
+        self.assertEqual(WARM_START in boot, REPAIR)
         for value in (stock[APP], stock[LIBRARY], sha(release / 'cluster/cluster-control.so')):
             self.assertIn(value, boot)
         self.assertNotIn('chown 939', boot)
@@ -156,6 +159,7 @@ class InstallTest(unittest.TestCase):
         self.assertEqual(self.device.run('uninstall')['message_id'], 'uninstalled')
         self.assertEqual(sorted(path.name for path in (self.root / 'vw').iterdir()), ['hmi', 'hmiroot.sh'])
 
+    @unittest.skipUnless(REPAIR, 'this version has no repair')
     def test_only_a_later_start_gets_the_repaired_program(self):
         """Run the block of boot-runtime.sh with a marker, a mount and a label command of this test."""
         folder = self.root / 'start'

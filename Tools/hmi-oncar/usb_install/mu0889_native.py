@@ -1,4 +1,4 @@
-"""Build the MU0870, MU0888 and MU0889 Android Auto cluster payloads from pinned inputs."""
+"""Build the MU0841, MU0870, MU0888 and MU0889 Android Auto cluster payloads from pinned inputs."""
 
 import ast
 from pathlib import Path
@@ -14,7 +14,7 @@ STOCK_NATIVE = {
     RECEIVER: 'dec88e9d82fb4c9d0c593628927221a934d73fd80a0848035ead372f99389ddf',
 }
 CARPLAY_FIRMWARE_H40 = ''.join(
-    f"    if tuple(hashes) == STOCK_{version}:\n        return '{version}'\n" for version in ('0870', '0888', '0889'))
+    f"    if tuple(hashes) == STOCK_{version}:\n        return '{version}'\n" for version in ('0841', '0870', '0888', '0889'))
 ACTIVATION = 'HMI+/system/cluster/activate.py'
 VERSION_SITE = 0xe2c4c        # Controller::sendVersionRequest
 NAVIGATION_STATUS = 0x100cc8  # NavigationStatusEndpoint::routeMessage + 0x1c0
@@ -35,7 +35,7 @@ phase=navigation
 warm_start || log 'NAVIGATION_REPAIR_SKIPPED factory program stays'
 '''
 
-# MU0870, MU0888 and MU0889 differ from the later firmware in some ways: Android Auto has another user and no SMACK label of its own.
+# MU0841, MU0870, MU0888 and MU0889 differ from the later firmware in some ways: Android Auto has another user and no SMACK label of its own.
 BOOT_CHANGES = (
     ('case "$name" in \'\'|*[!A-Za-z0-9-]*) exit 0;; esac\n',
      'case "$name" in \'\'|*[!A-Za-z0-9-]*) exit 0;; esac\n'
@@ -68,8 +68,9 @@ def finish_receiver(source, version_site, navigation_status):
     return bytes(result)
 
 
-def native_payload(archive, dump, compiled_receiver, native=STOCK_NATIVE, sites=(VERSION_SITE, NAVIGATION_STATUS)):
-    app = patch_startup(pinned(stock_native_path(dump, APP), native[APP]))
+def native_payload(archive, dump, compiled_receiver, native=STOCK_NATIVE, sites=(VERSION_SITE, NAVIGATION_STATUS), repair=True):
+    stock_app = pinned(stock_native_path(dump, APP), native[APP])
+    app = patch_startup(stock_app) if repair else NO_REPAIR
     stock = pinned(stock_native_path(dump, RECEIVER), native[RECEIVER])
     compiled = compiled_receiver.read_bytes()
     # The injected build keeps every factory byte except two program headers, DT_INIT and the version sites.
@@ -79,24 +80,26 @@ def native_payload(archive, dump, compiled_receiver, native=STOCK_NATIVE, sites=
     boot = members['boot-runtime.sh'].decode()
     for before, after in BOOT_CHANGES:
         boot = replace_once(boot, before, after)
+    if not repair:
+        boot = replace_once(boot, WARM_START, '')
     members['boot-runtime.sh'] = boot.encode()
     return members
 
 
 def carplay_changes(archive):
-    """Add MU0870, MU0888 and MU0889 to the CarPlay selector of the base package."""
+    """Add MU0841, MU0870, MU0888 and MU0889 to the CarPlay selector of the base package."""
     source = (Path(__file__).resolve().parents[2] / 'moi3-carplay-cluster/activate.py').read_text(encoding='utf-8')
     if CARPLAY_FIRMWARE_H40 not in source:
-        raise ValueError('The maintained MU0870, MU0888 and MU0889 CarPlay selector is missing')
+        raise ValueError('The maintained MU0841, MU0870, MU0888 and MU0889 CarPlay selector is missing')
     base = archive.read(ACTIVATION).decode('utf-8')
     if CARPLAY_FIRMWARE_H40 in base:  # The base package already has one of these
         return {}
     pins = [ast.get_source_segment(source, node) for node in ast.parse(source).body if isinstance(node, ast.Assign)
-            and any(isinstance(target, ast.Name) and target.id in ('STOCK_0870', 'STOCK_0888', 'STOCK_0889') for target in node.targets)]
+            and any(isinstance(target, ast.Name) and target.id in ('STOCK_0841', 'STOCK_0870', 'STOCK_0888', 'STOCK_0889') for target in node.targets)]
     selector = replace_once(base, 'def firmware(root):',
                             '\n\n\n'.join(pins + ['def firmware(root):']))
     versions = '    for column, version in enumerate('
     selector = replace_once(selector, versions, CARPLAY_FIRMWARE_H40 + versions)
-    # The display interfaces of MU0889 are where MU1989 has them, those of MU0870 and MU0888 where the other firmware has them.
+    # The display interfaces of MU0889 are where MU1989 has them, those of MU0841, MU0870 and MU0888 where the other firmware has them.
     selector = replace_once(selector, "if version == '1989' else 0", "if version in ('0889', '1989') else 0")
     return {ACTIVATION: selector.encode('utf-8')}

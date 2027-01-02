@@ -2,7 +2,7 @@
 """Check a built H40 module set: the module loader accepts it, the settings pages work in the factory screens, and the
 home screen gets the right pictures and values.
 
-Needs a stock MU0870 or MU0889 dump that also has vw/hmi/res/appdata.mcf and vw/hmi/Resources/skin*/view/skindata.mcf.
+Needs a stock MU0841, MU0870, MU0888 or MU0889 dump that also has vw/hmi/res/appdata.mcf and vw/hmi/Resources/skin*/view/skindata.mcf.
 """
 import argparse
 import os

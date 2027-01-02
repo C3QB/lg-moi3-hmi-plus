@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the HMI+ module set for the H40 HMI (MU0870 and MU0889) from source and the user's own firmware dump.
+"""Build the HMI+ module set for the H40 HMI (MU0841, MU0870, MU0888 and MU0889) from source and the user's own firmware dump.
 
 The H40 home screen is another app than on H42. This set has the settings page, vehicle preferences, the Android Auto
 area and a home screen page, and leaves out the H42 tile modules. Output has the layout of HMI+/system/hmi: loader.jar, modules, configuration.
@@ -22,6 +22,7 @@ from module_tools import add, manifest, sha  # noqa: E402
 from theme_files import LABELS as THEMES  # noqa: E402
 
 MAIN_JARS = {
+    'H40.272.254': '793b818271172c3aee056fe466df668a35b847e5268695d317dad88aab0bd8f0',  # MU0841
     'H40.272.284': '03e632d842e290378b6d779f20c79b1725bdaf61e85cda2705001aab18d8333e',  # MU0870
     'H40.272.324': 'f814050f1f53fe37e0fe375027d1d2e42ebc2a19cdd4f765b8aaaecead026ee9',  # MU0889
 }
@@ -175,7 +176,7 @@ def build(dump, out, package_zip=None):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--dump', required=True, type=Path, help='Stock MU0870 or MU0889 dump root')
+    parser.add_argument('--dump', required=True, type=Path, help='Stock MU0841, MU0870, MU0888 or MU0889 dump root')
     parser.add_argument('--out', required=True, type=Path)
     parser.add_argument('--package', type=Path, help='HMI+ USB package with the dial faces and tile pictures; without it there are only the icons')
     options = parser.parse_args()

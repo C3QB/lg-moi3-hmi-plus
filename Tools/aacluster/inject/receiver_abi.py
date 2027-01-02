@@ -4,7 +4,8 @@ import hashlib
 import re
 
 REFERENCE_MD5 = '75f7cc58afcef35670dcfbd148f23618'
-# Another build of the reference library. Every function and vptr that the receiver uses is at the same address.
+# Other builds of the reference library. Every function and vptr that the receiver uses is at the same address.
+MU0841_SHA256 = 'f681bacb94a4556bd147dec2a0148775fe0a81cb0b7280db9e2654449c607fdd'
 MU0870_SHA256 = '7986a550d289c763ef99a7240e07536d58abc5ada4c4a9171e0b545fc0d3ba09'
 MU1899_SHA256 = '1e457b37747d8387be4219780377d8e199f2ef1f492f3f88c6663e066e2ad95c'
 MU1899_AAP_SITES = (0xf7e5c, 0xf7e88)
@@ -114,7 +115,7 @@ def stock_abi(raw):
     for version, (expected, _, _) in REBASED.items():
         if digest == expected:
             return version
-    if digest == MU0870_SHA256 or hashlib.md5(raw).hexdigest() == REFERENCE_MD5:
+    if digest in (MU0841_SHA256, MU0870_SHA256) or hashlib.md5(raw).hexdigest() == REFERENCE_MD5:
         return 'reference'
     return None
 
